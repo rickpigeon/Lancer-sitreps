@@ -1,8 +1,5 @@
-/**
- * The running sitrep: who stands in which zone, round scores and victory checks
- * (Control, Gauntlet, Holdout, Recon scoring; Escort/Extraction objective tracking).
- */
 import { FLAG_STATE, MODULE_ID } from "./constants.mjs";
+import { esc } from "./briefing.mjs";
 import { SITREPS } from "./data/sitreps.mjs";
 import { inShapes, zoneShapes } from "./zones.mjs";
 
@@ -20,13 +17,20 @@ export function getState(scene) {
 }
 
 export async function saveState(scene, state) {
-  /* arrays are always replaced whole; every key of the state is always present */
   await scene.update({ [`flags.${MODULE_ID}.${FLAG_STATE}`]: state });
 }
 
-/* ------------------------------------------------------------------ */
-/* Sides and weights                                                  */
-/* ------------------------------------------------------------------ */
+const queues = new Map();
+
+export function updateState(scene, map, fn) {
+  const run = (queues.get(scene.id) ?? Promise.resolve()).then(async () => {
+    const out = await fn(getState(scene) ?? newState(map));
+    if ( out ) await saveState(scene, out);
+    return out ?? null;
+  });
+  queues.set(scene.id, run.catch(() => {}));
+  return run;
+}
 
 const DISP = () => CONST.TOKEN_DISPOSITIONS;
 
@@ -45,12 +49,10 @@ function isDefeated(token) {
   return false;
 }
 
-/** Characters that count for zones: visible, not defeated, not deployables. */
 export function countingTokens(scene) {
   return scene.tokens.filter(t => !t.hidden && sideOf(t) && !isDefeated(t) && t.actor?.type !== "deployable");
 }
 
-/** Gauntlet weights: Ultra 4, Elite 2, Grunt 1/4 (NPC templates of the Lancer system). */
 export function npcWeight(token) {
   const manual = Number(token.getFlag?.(MODULE_ID, "weight"));
   if ( manual > 0 ) return manual;
@@ -62,22 +64,17 @@ export function npcWeight(token) {
   return 1;
 }
 
-/** Grid space centres a token occupies. */
 function occupiedCenters(scene, token) {
   try {
     const offs = token.getOccupiedGridSpaceOffsets?.();
     if ( offs?.length ) return offs.map(o => scene.grid.getCenterPoint(o));
   } catch {
-    /* fall back to the centre */
   }
   const w = token.width * scene.grid.sizeX;
   const h = token.height * scene.grid.sizeY;
   return [{ x: token.x + (w / 2), y: token.y + (h / 2) }];
 }
 
-/**
- * Presence in every zone: Map zoneId → { pc: [tokens], enemy: [tokens], control: "pc"|"enemy"|"contested"|null }
- */
 export function presence(scene, map) {
   const shapes = zoneShapes(scene);
   const out = new Map();
@@ -97,9 +94,6 @@ export function presence(scene, map) {
 
 const czZones = map => map.zones.filter(z => z.kinds.includes("CZ") || z.cz);
 
-/**
- * Live reading of the sitrep (no writes): what would be scored now and who leads.
- */
 export function evaluate(scene, map, state, secrets = {}) {
   const sitrep = SITREPS[map.sitrep];
   const pres = presence(scene, map);
@@ -131,7 +125,7 @@ export function evaluate(scene, map, state, secrets = {}) {
     }
     case "holdout": {
       const z = czZones(map)[0];
-      const p = z ? pres.get(z.id) : { pc: [], enemy: [] };
+      const p = z ? pres.get(z.id) : { pc: [], enemy: [], control: null };
       res.lines.push({ zone: z, control: p.control, pc: p.pc.length, enemy: p.enemy.length });
       res.projected = { pc: 4 - p.enemy.length, enemy: 0 };
       res.pcWinning = res.projected.pc >= 1;
@@ -139,7 +133,7 @@ export function evaluate(scene, map, state, secrets = {}) {
     }
     case "gauntlet": {
       const z = czZones(map)[0];
-      const p = z ? pres.get(z.id) : { pc: [], enemy: [] };
+      const p = z ? pres.get(z.id) : { pc: [], enemy: [], control: null };
       const enemyW = p.enemy.reduce((a, t) => a + npcWeight(t), 0);
       res.lines.push({ zone: z, control: p.control, pc: p.pc.length, enemy: p.enemy.length, enemyW });
       res.pcWinning = p.pc.length > enemyW;
@@ -159,26 +153,27 @@ export function evaluate(scene, map, state, secrets = {}) {
   return res;
 }
 
-/**
- * Close a round: add the round's points (Control), log it, and at the last round give the verdict.
- * Returns { state, message } (message = HTML for the chat).
- */
 export function closeRound(scene, map, state, roundNumber, secrets = {}) {
   const sitrep = SITREPS[map.sitrep];
   const ev = evaluate(scene, map, state, secrets);
   const s = foundry.utils.deepClone(state);
   const entry = { round: roundNumber };
+  const again = (s.history ?? []).find(h => h.round === roundNumber);
+  if ( again ) {
+    s.scores.pc -= again.pc ?? 0;
+    s.scores.enemy -= again.enemy ?? 0;
+  }
   const parts = [];
   if ( ev.mode === "control" ) {
     s.scores.pc += ev.round.pc;
     s.scores.enemy += ev.round.enemy;
     entry.pc = ev.round.pc;
     entry.enemy = ev.round.enemy;
-    parts.push(ev.lines.map(l => `${l.zone.label}: ${controlLabel(l.control)}`).join(" · "));
-    parts.push(`<strong>+${ev.round.pc}</strong> PJs, <strong>+${ev.round.enemy}</strong> inimigos → placar <strong>${s.scores.pc} × ${s.scores.enemy}</strong>`);
+    parts.push(ev.lines.map(l => `${esc(l.zone.label)}: ${controlLabel(l.control)}`).join("; "));
+    parts.push(`<strong>+${ev.round.pc}</strong> PJs, <strong>+${ev.round.enemy}</strong> inimigos. Placar: <strong>${s.scores.pc} × ${s.scores.enemy}</strong>.`);
   } else if ( ev.mode === "holdout" ) {
     const l = ev.lines[0];
-    parts.push(`${l?.enemy ?? 0} inimigo(s) dentro da CZ agora → os PJs ficariam com <strong>${ev.projected.pc}</strong> ponto(s).`);
+    parts.push(`${l?.enemy ?? 0} inimigo(s) dentro da CZ agora: os PJs ficariam com <strong>${ev.projected.pc}</strong> ponto(s).`);
   } else if ( ev.mode === "gauntlet" ) {
     const l = ev.lines[0];
     parts.push(`Dentro da CZ: <strong>${l?.pc ?? 0}</strong> PJ(s) × <strong>${fmt(l?.enemyW ?? 0)}</strong> inimigo(s) (peso Ultra 4, Elite 2, Grunt ¼).`);
@@ -194,8 +189,8 @@ export function closeRound(scene, map, state, roundNumber, secrets = {}) {
     verdict = verdictOf(map, s, ev);
     s.finished = verdict;
   }
-  const html = `<div class="lsr-chat"><h3>${sitrep.pt} · fim da rodada ${roundNumber}/${sitrep.rounds}</h3><p>${parts.join("<br>")}</p>${verdict ? `<p class="lsr-verdict lsr-${verdict.side}">${verdict.text}</p>` : ""}</div>`;
-  return { state: s, html, verdict };
+  const html = `<div class="lsr-chat"><h3>${esc(sitrep.pt)}: fim da rodada ${roundNumber}/${sitrep.rounds}</h3><p>${parts.join("<br>")}</p>${verdict ? `<p class="lsr-verdict lsr-${verdict.side}">${verdict.text}</p>` : ""}</div>`;
+  return { state: s, html, verdict, gmOnly: ev.mode === "recon" && !verdict };
 }
 
 export function verdictOf(map, s, ev) {
@@ -229,5 +224,4 @@ export function controlLabel(c) {
   return c === "pc" ? "PJs" : c === "enemy" ? "inimigos" : c === "contested" ? "contestada" : "ninguém";
 }
 
-const fmt = n => String(Math.round(n * 100) / 100).replace(".", ",");
-export { fmt };
+export const fmt = n => String(Math.round(n * 100) / 100).replace(".", ",");

@@ -1,14 +1,10 @@
-/**
- * Terrain inspector: while the tool is on, a small card follows the mouse with the hex under it
- * (elevation, ground, object, cover, zone) and the Lancer rule that applies.
- */
 import { MODULE_ID } from "./constants.mjs";
 import { getMap, sceneGeometry } from "./scene-builder.mjs";
 import { BIOMES } from "./data/biomes.mjs";
 import { describeCell } from "./data/terrain.mjs";
 import { cellOf } from "./generator.mjs";
 import { esc } from "./briefing.mjs";
-import { inShapes, zoneShapes } from "./zones.mjs";
+import { inShapes, zoneHidden, zoneShapes } from "./zones.mjs";
 
 let active = false;
 let card = null;
@@ -44,7 +40,7 @@ function onMove(ev) {
   const lines = describeCell(cellOf(cache.map, k), biome);
   const c = cache.geo.centers[k];
   const shapes = zoneShapes(scene);
-  const zones = cache.map.zones.filter(z => inShapes(shapes.get(z.id), c.x, c.y) && (game.user.isGM || !z.hidden));
+  const zones = cache.map.zones.filter(z => inShapes(shapes.get(z.id), c.x, c.y) && (game.user.isGM || !zoneHidden(scene, z)));
   card.innerHTML = `${zones.length ? `<div class="lsr-inspect-zones">${zones.map(z => `<span style="background:${esc(z.color)}">${esc(z.label)}</span>`).join("")}</div>` : ""}
     ${lines.map(l => `<div><b>${esc(l.label)}:</b> ${esc(l.value)}${l.rule ? `<small>${esc(l.rule)}</small>` : ""}</div>`).join("")}`;
 }

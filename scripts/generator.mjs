@@ -1,7 +1,3 @@
-/**
- * Map generator (pure): heights, ground, objects, roads and sitrep zones on a hex map.
- * The result is plain data saved in the scene flag; render.mjs draws it.
- */
 import { makeRng, makeNoise, clamp } from "./rng.mjs";
 import { BIOMES } from "./data/biomes.mjs";
 import { layoutZones, rectCells, SITREPS } from "./data/sitreps.mjs";
@@ -18,7 +14,6 @@ const PROP_SIZE = {
   T: [1, 1], R: [1, 1], B: [1, 2], H: [1, 3], C: [1, 1], K: [1, 2], F: [1, 2], X: [1, 1], P: [1, 2], A: [2, 3], M: [2, 3], S: [1, 1]
 };
 
-/** Height field 0..1 for a shape. */
 function heightField(shape, cols, rows, rng, noise) {
   const out = new Float32Array(cols * rows);
   const aspect = cols / rows;
@@ -105,10 +100,6 @@ const median = arr => {
   return s.length ? s[Math.floor(s.length / 2)] : 0;
 };
 
-/**
- * Generate a map.
- * geo: geometry from hexgrid.makeGeometry (neighbours are needed for roads and fortifications).
- */
 export function generateMap(options, geo) {
   const o = { ...DEFAULTS, ...options };
   const biome = BIOMES[o.biome] ?? BIOMES.grassland;
@@ -128,7 +119,6 @@ export function generateMap(options, geo) {
   const p = new Array(N).fill("");
   const s = new Array(N).fill(0);
 
-  /* 1. relief and liquid */
   const e = heightField(biome.shape, cols, rows, rng, noise);
   const hasLiquid = biome.liquid !== "none";
   const wl = hasLiquid ? clamp(o.water ?? biome.water, 0, 0.7) : 0;
@@ -144,7 +134,6 @@ export function generateMap(options, geo) {
     h[k] = clamp(Math.round(Math.pow(Math.max(0, land), 1.15) * maxH * relief), 0, maxH);
   }
 
-  /* 2. zones */
   const zones = layoutZones(sitrep.key, cols, rows, rng).map(z => ({ ...z, cells: rectCells(z.rects, cols, rows) }));
   const zoneOf = new Array(N).fill(null);
   for ( const z of zones ) for ( const k of z.cells ) zoneOf[k] ??= z;
@@ -158,7 +147,6 @@ export function generateMap(options, geo) {
     }
   }
 
-  /* 3. ground: vegetation, rough, hazards */
   const isLiquid = k => "wWli".includes(t[k]);
   const vegN = new Float32Array(N);
   const roughN = new Float32Array(N);
@@ -201,7 +189,6 @@ export function generateMap(options, geo) {
     }
   }
 
-  /* 4. urban street grid */
   if ( biome.urban ) {
     const bw = rng.int(3, 4);
     const bh = rng.int(2, 3);
@@ -223,7 +210,6 @@ export function generateMap(options, geo) {
     }
   }
 
-  /* 5. scattered cover */
   const coverPool = biome.props.filter(([code]) => code !== "T" && code !== "S");
   const density = 0.1 * o.cover;
   for ( let k = 0; k < N; k++ ) {
@@ -233,7 +219,6 @@ export function generateMap(options, geo) {
     const code = rng.weighted(coverPool.length ? coverPool : [["R", 1]]);
     p[k] = code;
     s[k] = rng.int(...PROP_SIZE[code]);
-    /* small clusters of rocks / containers */
     if ( (code === "R" || code === "C" || code === "K") && rng.chance(0.45) ) {
       const n2 = rng.pick(nb[k]);
       if ( n2 !== undefined && !p[n2] && !isLiquid(n2) && !isDeploy(n2) && t[n2] !== "r" ) {
@@ -243,7 +228,6 @@ export function generateMap(options, geo) {
     }
   }
 
-  /* 6. fortifications around the CZ (Gauntlet, Holdout) */
   if ( sitrep.fortify ) {
     const czCells = zones.filter(z => z.cz || z.kinds.includes("CZ")).flatMap(z => z.cells);
     const ring = ringsAround(geo, czCells, 2);
@@ -264,7 +248,6 @@ export function generateMap(options, geo) {
     }
   }
 
-  /* 7. roads between the deployment zone and the goals */
   if ( o.roads && !biome.urban ) {
     const centroid = z => {
       let best = z.cells[0];
@@ -302,7 +285,6 @@ export function generateMap(options, geo) {
     }
   }
 
-  /* 8. no objects in deployment zones; the liquid under a bridge stays at h 0 */
   for ( let k = 0; k < N; k++ ) {
     if ( isDeploy(k) && p[k] ) {
       p[k] = "";
@@ -319,7 +301,6 @@ export function generateMap(options, geo) {
   };
 }
 
-/** A* on the neighbour graph. */
 function findPath(from, to, stepCost, edgeCost, nb, centers, N) {
   const g = new Float64Array(N).fill(Infinity);
   const came = new Int32Array(N).fill(-1);
@@ -359,10 +340,6 @@ function findPath(from, to, stepCost, edgeCost, nb, centers, N) {
   }
   return path[path.length - 1] === from ? path.reverse() : [];
 }
-
-/* ------------------------------------------------------------------ */
-/* Cell access helpers                                                */
-/* ------------------------------------------------------------------ */
 
 export function cellOf(map, k) {
   return { k, h: map.h[k], t: map.t[k], p: map.p[k] === "." ? "" : map.p[k], s: Number(map.s[k]) || 0 };

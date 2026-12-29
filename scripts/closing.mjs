@@ -1,12 +1,7 @@
-/**
- * "Encerrar cena": the GM ends the sitrep and takes everybody back to the scene that was active
- * before it (remembered when the sitrep scene was activated), optionally ending its combat.
- */
 import { MODULE_ID, MODULE_TITLE } from "./constants.mjs";
 import { esc } from "./briefing.mjs";
 import { getMap } from "./scene-builder.mjs";
 
-/** preUpdateScene (client that activates): remember which scene was active before a sitrep scene. */
 export function onPreUpdateScene(scene, changes) {
   if ( !game.user.isGM || changes?.active !== true || !getMap(scene) ) return;
   const prev = game.scenes.active;
@@ -30,7 +25,7 @@ export async function closeSitrepScene(scene) {
     window: { title: "Encerrar sitrep" },
     content,
     ok: {
-      label: "Encerrar e voltar", icon: "fa-solid fa-right-from-bracket",
+      label: "Encerrar e voltar", icon: "lsr-ic lsr-ic-log-out",
       callback: (event, button) => {
         const f = button.form;
         return { target: f.elements.target.value, endCombat: !!f.elements.endCombat?.checked, announce: !!f.elements.announce?.checked };

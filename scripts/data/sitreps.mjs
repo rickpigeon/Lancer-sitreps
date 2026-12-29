@@ -1,11 +1,5 @@
-/**
- * The six sitreps of the Lancer core book (SECTION 5 // The GM's Toolkit, pp. 267-273),
- * rules summarised in Portuguese, plus the zone layout of each diagram turned into hex rectangles.
- * Layout coordinates are map cells: c = column (0..cols-1), r = row (0..rows-1).
- */
 import { PAGES } from "../constants.mjs";
 
-/** Zone kinds (KEY TERMS, p. 267). */
 export const ZONE_KINDS = {
   ADZ: { short: "ADZ", label: "Zona de Implantação Aliada", color: "#2f8fe0", hint: "Ponto de partida dos PJs e dos NPCs aliados." },
   EDZ: { short: "EDZ", label: "Zona de Implantação Inimiga", color: "#d02a33", hint: "Ponto de partida dos NPCs hostis." },
@@ -15,7 +9,7 @@ export const ZONE_KINDS = {
   OZ: { short: "OZ", label: "Zona do Objetivo", color: "#a259e0", hint: "Onde fica o Objetivo (objeto ou pessoa que os PJs precisam alcançar)." }
 };
 
-export const OBJECTIVE_RULES = "Objetivo: objeto ou pessoa de Tamanho ½–2, com 10 PV por nível de Tamanho, Evasão 10, Defesa-E 10 e sem Blindagem. "
+export const OBJECTIVE_RULES = "Objetivo: objeto ou pessoa de Tamanho ½ a 2, com 10 PV por nível de Tamanho, Evasão 10, Defesa-E 10 e sem Blindagem. "
   + "Os inimigos querem o Objetivo e não o danificam de propósito. Quem começa o turno adjacente a ele o leva junto no movimento padrão. "
   + "Se ficar adjacente a personagens de dois lados opostos, ele para e não se move até ficar adjacente a um lado só. Ele nunca se move sozinho.";
 
@@ -77,7 +71,7 @@ export const SITREPS = {
       "Vitória dos PJs: no fim da 8ª rodada há mais PJs dentro da CZ do que inimigos (Ultra conta como 4, Elite como 2, Grunt como ¼).",
       "Vitória inimiga: no fim da 8ª rodada há pelo menos tantos inimigos dentro da CZ quanto PJs."
     ],
-    zones: "A área em volta da EDZ/CZ é fortificada com cobertura pesada de Tamanho 1–2.",
+    zones: "A área em volta da EDZ/CZ é fortificada com cobertura pesada de Tamanho 1 a 2.",
     forces: "Inimigos do tamanho de um encontro normal, mas metade fica como Reforços.",
     deployment: "O mestre se posiciona primeiro na EDZ; depois os PJs escolhem posições na ADZ.",
     reinforcements: "No fim da 1ª rodada, o mestre traz todos os reforços em qualquer IZ.",
@@ -91,7 +85,7 @@ export const SITREPS = {
       "Vitória dos PJs: no fim da 6ª rodada a pontuação dos PJs é 1 ou mais.",
       "Vitória inimiga: no fim da 6ª rodada a pontuação dos PJs é menor que 1; PJs ainda em campo são capturados ou massacrados."
     ],
-    zones: "CZ de cerca de 10 × 5 espaços no meio do mapa (ou onde fizer sentido), cercada de cobertura pesada de Tamanho 1–2.",
+    zones: "CZ de cerca de 10 × 5 espaços no meio do mapa (ou onde fizer sentido), cercada de cobertura pesada de Tamanho 1 a 2.",
     forces: "Cerca do dobro dos inimigos de um encontro normal: metade posicionada e o resto como Reforços.",
     deployment: "Os PJs se posicionam primeiro na ADZ/CZ; depois o mestre posiciona os inimigos na EDZ.",
     reinforcements: "No início de qualquer rodada, o mestre traz até 2 personagens como reforço na IZ.",
@@ -120,10 +114,6 @@ export const SITREPS = {
 export const SITREP_ORDER = ["control", "escort", "extraction", "gauntlet", "holdout", "recon"];
 export const sitrepByRoll = n => SITREP_ORDER[(Math.max(1, Math.min(6, n)) - 1)];
 
-/* ------------------------------------------------------------------ */
-/* Layouts                                                            */
-/* ------------------------------------------------------------------ */
-
 const R = (c0, r0, c1, r1) => ({ c0: Math.min(c0, c1), r0: Math.min(r0, r1), c1: Math.max(c0, c1), r1: Math.max(r0, r1) });
 
 function zone(id, kinds, rects, extra = {}) {
@@ -132,7 +122,6 @@ function zone(id, kinds, rects, extra = {}) {
   return { id, kinds, label, title: extra.title ?? kinds.map(x => ZONE_KINDS[x].label).join(" / "), color: extra.color ?? k.color, rects, ...extra };
 }
 
-/** Four ingress strips (two at the top, two at the bottom) as in the Escort/Extraction/Gauntlet diagrams. */
 function fourIngress(C, Rw) {
   const w = Math.max(3, Math.round(C * 0.18));
   const a = Math.round(C * 0.2);
@@ -146,7 +135,6 @@ function fourIngress(C, Rw) {
   ];
 }
 
-/** Four 4x4 CZs, one per quadrant, roughly symmetrical (Control / Recon). */
 function fourCZ(C, Rw, rng, avoid) {
   const s = Math.min(C, Rw) >= 16 ? 4 : 3;
   const top = 3;
@@ -178,14 +166,10 @@ function overlaps(a, b, pad = 0) {
   return !(a.c1 + pad < b.c0 || b.c1 + pad < a.c0 || a.r1 + pad < b.r0 || b.r1 + pad < a.r0);
 }
 
-/**
- * Zones of a sitrep for a map of C columns × Rw rows.
- * Returns [{id, kinds, label, title, color, rects, letter?}].
- */
 export function layoutZones(key, C, Rw, rng) {
   const fx = f => Math.round(f * (C - 1));
   const fy = f => Math.round(f * (Rw - 1));
-  const sw = C >= 24 ? 2 : 1; // strip width
+  const sw = C >= 24 ? 2 : 1;
   switch ( key ) {
     case "control":
       return [
@@ -239,7 +223,6 @@ export function layoutZones(key, C, Rw, rng) {
   }
 }
 
-/** Cells (r, c) covered by a zone, clipped to the map. */
 export function rectCells(rects, C, Rw) {
   const out = [];
   const seen = new Set();

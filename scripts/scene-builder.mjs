@@ -1,7 +1,3 @@
-/**
- * Turns a generated map into a Foundry scene: hex grid, painted background (uploaded to
- * Data/worlds/<world>/lancer-sitreps/), zone drawings, objective marker and the briefing journal.
- */
 import { FLAG_MAP, FLAG_MARKER, FLAG_STATE, MODULE_ID, MODULE_TITLE } from "./constants.mjs";
 import { gridModel, makeGeometry } from "./hexgrid.mjs";
 import { renderDiorama, renderTopDown, labelCell } from "./render.mjs";
@@ -11,10 +7,9 @@ import { BIOMES } from "./data/biomes.mjs";
 import { briefingHTML } from "./briefing.mjs";
 import { newState } from "./scoring.mjs";
 
-export const MARGIN = 2;           // empty hexes around the map (even, so row/column parity is kept)
+export const MARGIN = 2;
 const MAX_SIDE = 8192;
 
-/** Screen effect that matches the rolled environment (on only when there is one). */
 export function defaultFx(map) {
   const env = Number(map.world?.env) || 0;
   return { on: env > 0, preset: env > 0 ? String(env) : "fog", intensity: 1 };
@@ -32,13 +27,11 @@ export function getMap(scene) {
   return foundry.utils.deepClone(m);
 }
 
-/** Geometry of a scene that holds a map. */
 export function sceneGeometry(scene, map = getMap(scene)) {
   if ( !scene || !map ) return null;
   return makeGeometry(scene.grid, map, MARGIN, MARGIN);
 }
 
-/** Pixel size of a grid space for a map (shrinks big maps to keep the image under 8192 px). */
 export function pickGridSize(map) {
   const wanted = Math.max(50, Math.min(200, Number(game.settings.get(MODULE_ID, "gridSize")) || 100));
   for ( let size = wanted; size >= 40; size -= 10 ) {
@@ -63,7 +56,6 @@ export async function uploadFile(file) {
   try {
     await FP.createDirectory("data", dir);
   } catch {
-    /* already there */
   }
   const up = await FP.upload("data", dir, file, {}, { notify: false });
   if ( up === false || up?.status === "error" ) throw new Error(`Falha no upload de ${file.name}. O mestre precisa de permissão de upload de arquivos.`);
@@ -72,7 +64,6 @@ export async function uploadFile(file) {
 
 const slug = s => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
 
-/** Paint the background of a scene from its map and upload it. Returns the file path. */
 export async function paintBackground(scene, map) {
   const geo = sceneGeometry(scene, map);
   const dims = scene.dimensions;
@@ -85,7 +76,6 @@ export async function paintBackground(scene, map) {
   return uploadFile(file);
 }
 
-/** The isometric picture for the briefing. */
 export async function paintDiorama(scene, map, name) {
   const geo = sceneGeometry(scene, map);
   const cv = document.createElement("canvas");
@@ -95,15 +85,11 @@ export async function paintDiorama(scene, map, name) {
   return uploadFile(await canvasToFile(cv, `${slug(name)}-briefing-${Date.now()}`));
 }
 
-/**
- * Create the scene.
- * opts: { name, activate, briefing, world }
- */
 export async function createSitrepScene(map, opts = {}) {
   if ( !game.user.isGM ) throw new Error("Só o mestre cria cenas.");
   const sitrep = SITREPS[map.sitrep];
   const biome = BIOMES[map.biome];
-  const name = opts.name || `Sitrep: ${sitrep.pt} — ${biome.name}`;
+  const name = opts.name || `Sitrep: ${sitrep.pt}, ${biome.name}`;
   const { size, width, height } = pickGridSize(map);
   ui.notifications.info(`${MODULE_TITLE}: montando "${name}" (${map.cols} × ${map.rows} hexágonos)…`);
 
@@ -117,7 +103,13 @@ export async function createSitrepScene(map, opts = {}) {
     flags: { [MODULE_ID]: { [FLAG_MAP]: map, [FLAG_STATE]: newState(map), fx: defaultFx(map) } }
   });
 
-  const src = await paintBackground(scene, map);
+  let src;
+  try {
+    src = await paintBackground(scene, map);
+  } catch ( err ) {
+    await scene.delete();
+    throw err;
+  }
   await scene.update({ "background.src": src });
   const geo = sceneGeometry(scene, map);
   await rebuildZoneDrawings(scene, map, geo);
@@ -126,10 +118,10 @@ export async function createSitrepScene(map, opts = {}) {
   if ( opts.briefing ?? game.settings.get(MODULE_ID, "briefing") ) {
     const img = await paintDiorama(scene, map, name);
     const journal = await CONFIG.JournalEntry.documentClass.create({
-      name: `Briefing — ${name}`,
+      name: `Briefing: ${name}`,
       ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
       pages: [
-        { name: "Mapa", type: "image", src: img, image: { caption: `${sitrep.pt} (${sitrep.name}) · ${biome.name}` } },
+        { name: "Mapa", type: "image", src: img, image: { caption: `${sitrep.pt} (${sitrep.name}), ${biome.name}` } },
         { name: "Sitrep", type: "text", text: { content: briefingHTML(map), format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }
       ],
       flags: { [MODULE_ID]: { scene: scene.id } }
@@ -142,18 +134,15 @@ export async function createSitrepScene(map, opts = {}) {
   return scene;
 }
 
-/** Re-paint the background of an existing sitrep scene after edits. */
 export async function repaintScene(scene, map = getMap(scene)) {
-  /* taller hex steps need more room under the map for the base */
   const geo = sceneGeometry(scene, map);
   const need = Math.ceil(geo.bounds.y1 + ((((Number(map.maxH) || 4) + 2) * (map.lift ?? 0.15)) + 0.6) * geo.size);
   if ( need > scene.height && need <= 8192 ) await scene.update({ height: need });
   const src = await paintBackground(scene, map);
-  await scene.update({ "background.src": src, [`flags.${MODULE_ID}.${FLAG_MAP}`]: map });
+  await scene.update({ "background.src": src, [`flags.${MODULE_ID}.${FLAG_MAP}`]: { ...map, stale: false } });
   return src;
 }
 
-/** Objective marker (Escort / Extraction) as a tile the GM can move. */
 export async function placeObjectiveMarker(scene, map, geo) {
   if ( !["escort", "extraction"].includes(map.sitrep) ) return null;
   const zone = map.zones.find(z => (map.sitrep === "escort" ? z.kinds.includes("ADZ") : z.kinds.includes("OZ")));

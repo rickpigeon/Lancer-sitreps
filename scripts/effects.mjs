@@ -1,8 +1,3 @@
-/**
- * Environment effects on top of the map (every client): particles on one screen-space canvas plus
- * CSS washes (tint, vignette, glare, heat haze), lightning flashes, quake shakes and glitches.
- * Driven by the scene flag `fx` = { on, preset, intensity }; each user can switch them off.
- */
 import { MODULE_ID } from "./constants.mjs";
 import { FX_PRESETS } from "./data/effects.mjs";
 
@@ -17,8 +12,16 @@ let last = 0;
 let nextFlash = 0;
 let nextShake = 0;
 let current = "";
+let tintEl = null;
+const blobs = new Map();
 
-const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+const motionQuery = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+const reducedMotion = () => !!motionQuery?.matches;
+motionQuery?.addEventListener?.("change", () => {
+  if ( !preset ) return;
+  current = "";
+  applyFx();
+});
 
 export function getFx(scene) {
   return scene?.getFlag(MODULE_ID, "fx") ?? null;
@@ -28,10 +31,11 @@ function build() {
   if ( root?.isConnected ) return;
   root = document.createElement("div");
   root.className = "lsr-fx";
-  root.innerHTML = `<div class="lsr-fx-tint"></div><div class="lsr-fx-haze"></div><canvas></canvas><div class="lsr-fx-glare"></div><div class="lsr-fx-vignette"></div><div class="lsr-fx-scan"></div><div class="lsr-fx-goggles"><span>NV // GEN-III</span><span class="lsr-fx-rec">● AMP</span></div><div class="lsr-fx-flash"></div>`;
+  root.innerHTML = `<div class="lsr-fx-tint"></div><div class="lsr-fx-haze"></div><canvas></canvas><div class="lsr-fx-glare"></div><div class="lsr-fx-vignette"></div><div class="lsr-fx-scan"></div><div class="lsr-fx-goggles"><span>Visão noturna</span><span class="lsr-fx-rec">Ativa</span></div><div class="lsr-fx-flash"></div>`;
   const board = document.getElementById("board");
   if ( board?.parentElement ) board.after(root);
   else document.body.prepend(root);
+  tintEl = root.querySelector(".lsr-fx-tint");
   cv = root.querySelector("canvas");
   ctx = cv.getContext("2d");
   window.addEventListener("resize", resize);
@@ -43,6 +47,26 @@ function resize() {
   cv.width = window.innerWidth;
   cv.height = window.innerHeight;
   spawnAll();
+  schedule();
+}
+
+function schedule() {
+  if ( !raf && preset ) raf = requestAnimationFrame(frame);
+}
+
+function blobSprite(def) {
+  const k = def.color;
+  if ( blobs.has(k) ) return blobs.get(k);
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g2 = c.getContext("2d");
+  const g = g2.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, def.color);
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  g2.fillStyle = g;
+  g2.fillRect(0, 0, 128, 128);
+  blobs.set(k, c);
+  return c;
 }
 
 function spawn(def, anywhere = true) {
@@ -83,7 +107,7 @@ function drawPart(p, t) {
       break;
     case "streak":
       ctx.strokeStyle = d.color;
-      ctx.lineWidth = d.kind === "streak" && p.sz > 40 ? 1 : 1.4;
+      ctx.lineWidth = p.sz > 40 ? 1 : 1.4;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(p.x - (Math.cos(rad) * p.sz), p.y - (Math.sin(rad) * p.sz));
@@ -104,14 +128,9 @@ function drawPart(p, t) {
       ctx.lineCap = "butt";
       break;
     }
-    case "blob": {
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.sz);
-      g.addColorStop(0, d.color);
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(p.x - p.sz, p.y - p.sz, p.sz * 2, p.sz * 2);
+    case "blob":
+      ctx.drawImage(blobSprite(d), p.x - p.sz, p.y - p.sz, p.sz * 2, p.sz * 2);
       break;
-    }
     case "spark": {
       ctx.globalAlpha = Math.max(0, p.a * Math.sin((t * 2) + p.ph));
       ctx.strokeStyle = d.color;
@@ -129,9 +148,12 @@ function drawPart(p, t) {
 }
 
 function frame(now) {
-  raf = requestAnimationFrame(frame);
+  raf = 0;
   if ( !preset || !ctx ) return;
-  const dt = Math.min(0.05, (now - (last || now)) / 1000);
+  const motion = !reducedMotion();
+  const alive = parts.length || preset.grain || preset.glitch || preset.flicker || preset.flash || preset.shake;
+  if ( motion && alive ) raf = requestAnimationFrame(frame);
+  const dt = motion ? Math.min(0.05, (now - (last || now)) / 1000) : 0;
   last = now;
   const t = now / 1000;
   const W = cv.width;
@@ -158,14 +180,13 @@ function frame(now) {
       ctx.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5);
     }
   }
-  if ( preset.glitch && Math.random() < 0.06 * intensity ) {
+  if ( preset.glitch && motion && Math.random() < 0.06 * intensity ) {
     for ( let i = 0; i < 4; i++ ) {
       ctx.fillStyle = `rgba(${Math.random() < 0.5 ? "200,120,255" : "120,255,240"},${0.08 + (Math.random() * 0.12)})`;
       ctx.fillRect(0, Math.random() * H, W, 2 + (Math.random() * 10));
     }
   }
-  if ( preset.flicker ) root.querySelector(".lsr-fx-tint").style.opacity = String(0.7 + (Math.random() * 0.3));
-  const motion = !reducedMotion();
+  if ( preset.flicker && motion ) tintEl.style.opacity = String(0.7 + (Math.random() * 0.3));
   if ( preset.flash && motion && now > nextFlash ) {
     if ( nextFlash ) flash(preset.flash.color);
     nextFlash = now + (preset.flash.every * 1000 * (0.5 + Math.random()) / Math.max(0.3, intensity));
@@ -204,7 +225,6 @@ export function stopFx() {
   if ( root ) root.hidden = true;
 }
 
-/** Change the look of the map itself (night vision turns the board green and grainy). */
 function setBoardFilter(filter) {
   const board = document.getElementById("board");
   if ( !board ) return;
@@ -212,7 +232,6 @@ function setBoardFilter(filter) {
   board.classList.toggle("lsr-nv-board", !!filter);
 }
 
-/** Apply the effect of a scene (or stop). */
 export function applyFx(scene = canvas?.scene) {
   const fx = getFx(scene);
   const userOn = game.settings.get(MODULE_ID, "effects");
@@ -241,6 +260,7 @@ export function applyFx(scene = canvas?.scene) {
   setBoardFilter(p.boardFilter ? (intensity < 0.6 ? p.boardFilter.replace("grayscale(1)", "grayscale(0.6)") : p.boardFilter) : "");
   nextFlash = 0;
   nextShake = 0;
+  last = 0;
   spawnAll();
-  if ( !raf ) raf = requestAnimationFrame(frame);
+  schedule();
 }

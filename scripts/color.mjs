@@ -1,4 +1,3 @@
-/** Tiny colour helpers for canvas drawing. */
 export function rgb(hex) {
   const h = String(hex).replace("#", "");
   const n = parseInt(h.length === 3 ? h.split("").map(x => x + x).join("") : h, 16);
@@ -10,7 +9,6 @@ export function mix(a, b, t) {
   const B = rgb(b);
   return toHex(A.map((v, i) => v + ((B[i] - v) * t)));
 }
-/** amount > 0 lightens, < 0 darkens */
 export function shade(c, amount) {
   return amount >= 0 ? mix(c, "#ffffff", amount) : mix(c, "#000000", -amount);
 }

@@ -1,4 +1,3 @@
-/** HTML of the sitrep briefing (journal page and panel). */
 import { SITREPS, ZONE_KINDS } from "./data/sitreps.mjs";
 import { BIOMES } from "./data/biomes.mjs";
 import { ENVIRONMENTS, WORLD_TYPES, NATURAL_FEATURES, ANTHRO_FEATURES } from "./data/worlds.mjs";
@@ -36,7 +35,7 @@ export function worldHTML(world) {
     parts.push(`<li><strong>Ambiente (d20 = ${world.env}): ${esc(e?.name)}.</strong> ${esc(e?.rule)}</li>`);
   }
   if ( !parts.length ) return "";
-  return `<h3>Mundo</h3><ul>${parts.join("")}</ul><p class="lsr-cite">Iterative World-Building, pp. ${PAGES.worlds}–279.</p>`;
+  return `<h3>Mundo</h3><ul>${parts.join("")}</ul><p class="lsr-cite">Iterative World-Building, pp. ${PAGES.worlds} a 279.</p>`;
 }
 
 export function legendHTML(map) {
@@ -55,7 +54,7 @@ export function legendHTML(map) {
 }
 
 export function zonesHTML(map) {
-  return `<h3>Zonas</h3><ul>${map.zones.map(z => `<li><span class="lsr-chip" style="background:${esc(z.color)}"></span> <strong>${esc(z.label)}</strong> — ${esc(z.title)}</li>`).join("")}</ul>
+  return `<h3>Zonas</h3><ul>${map.zones.filter(z => !z.hidden).map(z => `<li><span class="lsr-chip" style="background:${esc(z.color)}"></span> <strong>${esc(z.label)}</strong>: ${esc(z.title)}</li>`).join("")}</ul>
     <p class="lsr-cite">${Object.values(ZONE_KINDS).map(k => `${k.short}: ${esc(k.hint)}`).join(" ")}</p>`;
 }
 
@@ -64,7 +63,7 @@ export function briefingHTML(map) {
   const biome = BIOMES[map.biome];
   return `<div class="lsr-briefing">
     <h2>${esc(s.pt)} <small>(${esc(s.name)})</small></h2>
-    <p><strong>Teatro:</strong> ${esc(biome.name)} · mapa de ${map.cols} × ${map.rows} hexágonos · código ${esc(map.seed)}</p>
+    <p><strong>Teatro:</strong> ${esc(biome.name)}, mapa de ${map.cols} × ${map.rows} hexágonos (código ${esc(map.seed)})</p>
     ${sitrepRulesHTML(map.sitrep)}
     ${zonesHTML(map)}
     ${worldHTML(map.world)}

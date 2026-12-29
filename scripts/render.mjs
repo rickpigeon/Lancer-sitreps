@@ -1,14 +1,7 @@
-/**
- * Map renderers (Canvas 2D, pure apart from the canvas):
- *  - renderTopDown: the scene background. Hex tops sit exactly on the grid; height shows as cliff walls
- *    falling toward the viewer (south), ambient occlusion and a diorama base with rock strata around the map.
- *  - renderDiorama: an isometric "tabletop" view of the same map for the briefing.
- */
 import { BIOMES } from "./data/biomes.mjs";
 import { mix, rgb, rgba, shade } from "./color.mjs";
 import { drawProp } from "./props.mjs";
 import { makeRng } from "./rng.mjs";
-import { cellOf } from "./generator.mjs";
 
 const LIQ = "wWli";
 const BASE_LEVEL = -1.6;
@@ -43,7 +36,6 @@ function pathPoly(ctx, pts) {
   ctx.closePath();
 }
 
-/** Neighbour across an edge (or -1). */
 function across(geo, k, mid) {
   const c = geo.centers[k];
   const tx = c.x + (2 * (mid.x - c.x));
@@ -60,7 +52,6 @@ function across(geo, k, mid) {
   return best;
 }
 
-/** Precomputed edges of every cell: [{a, b, mid, nx, ny, n}] */
 function edgesOf(geo) {
   if ( geo._edges ) return geo._edges;
   geo._edges = geo.verts.map((vs, k) => {
@@ -75,10 +66,6 @@ function edgesOf(geo) {
   return geo._edges;
 }
 
-/* ------------------------------------------------------------------ */
-/* Ground details                                                     */
-/* ------------------------------------------------------------------ */
-
 function details(ctx, map, biome, geo, k, rng, S) {
   const t = map.t[k];
   const c = geo.centers[k];
@@ -88,7 +75,6 @@ function details(ctx, map, biome, geo, k, rng, S) {
   ctx.save();
   pathPoly(ctx, geo.verts[k]);
   ctx.clip();
-  /* soft light gradient on every top */
   const g = ctx.createLinearGradient(c.x - (S * 0.5), c.y - (S * 0.5), c.x + (S * 0.5), c.y + (S * 0.5));
   g.addColorStop(0, rgba("#ffffff", 0.1));
   g.addColorStop(1, rgba("#000000", 0.06));
@@ -155,13 +141,11 @@ function details(ctx, map, biome, geo, k, rng, S) {
       ctx.stroke();
     }
     ctx.shadowBlur = 0;
-    /* hazard chevrons on the rim */
     ctx.fillStyle = rgba(biome.hazard.color, 0.25);
     ctx.beginPath();
     ctx.arc(c.x, c.y, S * 0.36, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    /* tufts, pebbles, cracks */
     const n = t === "d" ? 9 : 6;
     for ( let i = 0; i < n; i++ ) {
       const p = jitter();
@@ -170,9 +154,7 @@ function details(ctx, map, biome, geo, k, rng, S) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, S * (0.025 + (rng() * 0.03)), 0, Math.PI * 2);
         ctx.fill();
-      } else if ( t === "r" ) {
-        /* the road itself is drawn by roads() */
-      } else {
+      } else if ( t !== "r" ) {
         ctx.strokeStyle = rgba(rng() < 0.6 ? shade(base, -0.35) : shade(base, 0.35), 0.45);
         ctx.lineWidth = 1.6 * u;
         ctx.beginPath();
@@ -187,7 +169,6 @@ function details(ctx, map, biome, geo, k, rng, S) {
   ctx.restore();
 }
 
-/** Roads: a band from each road cell centre toward road / bridge neighbours. */
 function roads(ctx, map, biome, geo, S) {
   const isRoad = k => map.t[k] === "r" || map.t[k] === "b";
   const segs = [];
@@ -229,14 +210,6 @@ function roads(ctx, map, biome, geo, S) {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Top-down (scene background)                                        */
-/* ------------------------------------------------------------------ */
-
-/**
- * ctx: 2D context of a canvas of width × height.
- * view: { ox, oy, scale } — canvas pixel = (point - o) * scale.
- */
 export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
   const biome = biomeOf(map);
   const S = geo.size;
@@ -248,7 +221,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
   const edges = edgesOf(geo);
   const rng = makeRng(`${map.seed}|paint`);
 
-  /* void */
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const sky = ctx.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, biome.sky[0]);
@@ -256,7 +228,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
   if ( rgb(biome.sky[0]).reduce((a, v) => a + v, 0) < 200 ) {
-    /* dark sky: stars */
     for ( let i = 0; i < (W * H) / 9000; i++ ) {
       ctx.fillStyle = rgba("#ffffff", 0.2 + (rng() * 0.6));
       ctx.fillRect(rng() * W, rng() * H, 1.4, 1.4);
@@ -264,7 +235,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
   }
   ctx.setTransform(scale, 0, 0, scale, -ox * scale, -oy * scale);
 
-  /* soft shadow of the whole island */
   ctx.save();
   ctx.fillStyle = rgba("#000000", 0.18);
   ctx.filter = typeof ctx.filter === "string" ? `blur(${Math.round(S * 0.25 * scale)}px)` : "none";
@@ -276,11 +246,9 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
   ctx.fill("nonzero");
   ctx.restore();
 
-  /* A. tops */
   const tops = new Array(N);
   for ( let k = 0; k < N; k++ ) {
     let c = topColor(map, biome, k);
-    /* ambient occlusion from higher cells to the north */
     let occ = 0;
     for ( const e of edges[k] ) {
       if ( e.n < 0 || e.ny > 0.1 ) continue;
@@ -294,7 +262,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
   }
   for ( let k = 0; k < N; k++ ) details(ctx, map, biome, geo, k, makeRng(`${map.seed}|cell|${k}`), S);
   roads(ctx, map, biome, geo, S);
-  /* hex rims: light on the upper left, dark on the lower right */
   for ( let k = 0; k < N; k++ ) {
     for ( const e of edges[k] ) {
       const lit = (e.nx * -0.7) + (e.ny * -0.7);
@@ -311,7 +278,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
     ctx.stroke();
   }
 
-  /* B. walls and objects, back to front */
   const order = [...Array(N).keys()].sort((a, b) => (geo.centers[a].y - geo.centers[b].y) || (geo.centers[a].x - geo.centers[b].x));
   for ( const k of order ) {
     const lv = level(map, k);
@@ -331,7 +297,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
       const lightK = e.nx < 0 ? 0.06 : -0.14;
       const quad = [e.a, e.b, { x: e.b.x, y: e.b.y + wallH }, { x: e.a.x, y: e.a.y + wallH }];
       if ( liquid && border ) {
-        /* translucent liquid face, then rock below */
         const liqH = 0.6 * lift;
         pathPoly(ctx, [e.a, e.b, { x: e.b.x, y: e.b.y + liqH }, { x: e.a.x, y: e.a.y + liqH }]);
         ctx.fillStyle = rgba(biome.liquidColors[1], 0.75);
@@ -358,7 +323,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
       pathPoly(ctx, quad);
       ctx.fillStyle = g;
       ctx.fill();
-      /* strata */
       ctx.strokeStyle = rgba("#000000", 0.12);
       ctx.lineWidth = S * 0.012;
       for ( let y = lift; y < wallH - 1; y += lift ) {
@@ -370,7 +334,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
       ctx.strokeStyle = rgba("#000000", 0.28);
       pathPoly(ctx, quad);
       ctx.stroke();
-      /* lip highlight */
       ctx.strokeStyle = rgba("#ffffff", 0.25);
       ctx.lineWidth = S * 0.018;
       ctx.beginPath();
@@ -385,7 +348,6 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
     }
   }
 
-  /* C. optional overlays */
   if ( options.numbers ) {
     ctx.font = `bold ${Math.round(S * 0.16)}px Arial, sans-serif`;
     ctx.textAlign = "center";
@@ -404,12 +366,11 @@ export function renderTopDown(ctx, map, geo, view = {}, options = {}) {
       ctx.fillText(String(map.h[k]), x, y);
     }
   }
-  if ( options.zones ) drawZoneOverlay(ctx, map, geo, S, options.trueCz);
+  if ( options.zones ) drawZoneOverlay(ctx, map, geo, S);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-/** Zone fills, outlines and labels (generator preview and briefing). */
-export function drawZoneOverlay(ctx, map, geo, S, trueCz = null) {
+export function drawZoneOverlay(ctx, map, geo, S) {
   const edges = edgesOf(geo);
   for ( const z of map.zones ) {
     const set = new Set(z.cells);
@@ -436,7 +397,7 @@ export function drawZoneOverlay(ctx, map, geo, S, trueCz = null) {
     const pos = labelCell(map, geo, z);
     if ( pos < 0 ) continue;
     const c = geo.centers[pos];
-    const text = z.label + (trueCz && z.id === trueCz ? " ★" : "");
+    const text = z.label;
     ctx.font = `bold ${Math.round(S * 0.3)}px Arial, sans-serif`;
     const w = ctx.measureText(text).width + (S * 0.3);
     ctx.fillStyle = shade(z.color, -0.45);
@@ -448,7 +409,6 @@ export function drawZoneOverlay(ctx, map, geo, S, trueCz = null) {
   }
 }
 
-/** The zone cell closest to the zone's centre (label spot). */
 export function labelCell(map, geo, z) {
   if ( !z.cells.length ) return -1;
   let x = 0;
@@ -471,10 +431,6 @@ export function labelCell(map, geo, z) {
   return best;
 }
 
-/* ------------------------------------------------------------------ */
-/* Isometric diorama (briefing)                                       */
-/* ------------------------------------------------------------------ */
-
 export function renderDiorama(ctx, map, geo, options = {}) {
   const biome = biomeOf(map);
   const S = geo.size;
@@ -487,7 +443,6 @@ export function renderDiorama(ctx, map, geo, options = {}) {
   const edges = edgesOf(geo);
   const proj = (p, lv) => ({ x: p.x, y: (p.y * K) - (lv * liftI) });
   const lvOf = k => (LIQ.includes(map.t[k]) ? -0.3 : map.h[k]);
-  /* bounds */
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -592,4 +547,3 @@ export function renderDiorama(ctx, map, geo, options = {}) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-export { cellOf };

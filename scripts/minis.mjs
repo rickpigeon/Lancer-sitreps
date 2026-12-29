@@ -1,10 +1,6 @@
-/**
- * Retrograde-style minis: players (or the GM) turn a transparent sprite into a token that stands
- * on its hex (fit, scale, foot anchor, mirror), and tokens take the terrain height as elevation.
- */
 import { MODULE_ID, MODULE_TITLE } from "./constants.mjs";
 import { HtmlApp } from "./html-app.mjs";
-import { guardActions } from "./errors.mjs";
+import { guard, guardActions } from "./errors.mjs";
 import { esc } from "./briefing.mjs";
 import { getMap, sceneGeometry } from "./scene-builder.mjs";
 
@@ -31,7 +27,7 @@ export class MiniApp extends HtmlApp {
   static DEFAULT_OPTIONS = {
     id: APP_ID,
     classes: ["lancer-sitreps", "lsr-minis"],
-    window: { title: "Mini do mech (estilo Retrograde)", icon: "fa-solid fa-robot", resizable: true },
+    window: { title: "Mini do mech (estilo Retrograde)", icon: "lsr-ic lsr-ic-bot", resizable: true },
     position: { width: 520, height: "auto" },
     actions: guardActions({ browse: MiniApp.#onBrowse, apply: MiniApp.#onApply, reset: MiniApp.#onReset })
   };
@@ -55,7 +51,7 @@ export class MiniApp extends HtmlApp {
           ${c.src ? `<img src="${esc(c.src)}" alt="">` : `<span>sem imagem</span>`}
         </div>
         <div class="lsr-mini-form">
-          <label>Imagem<div class="lsr-row"><input type="text" name="src" value="${esc(c.src)}"><button type="button" data-action="browse"><i class="fa-solid fa-folder-open"></i></button></div></label>
+          <label>Imagem<div class="lsr-row"><input type="text" name="src" value="${esc(c.src)}"><button type="button" data-action="browse" data-tooltip="Escolher imagem"><i class="lsr-ic lsr-ic-folder-open"></i></button></div></label>
           <label>Escala da imagem <output>${c.scale.toFixed(2)}</output><input type="range" name="scale" min="0.6" max="3" step="0.05" value="${c.scale}"></label>
           <label>Altura dos pés <output>${c.anchorY.toFixed(2)}</output><input type="range" name="anchorY" min="0.4" max="0.95" step="0.01" value="${c.anchorY}"></label>
           <label class="lsr-check"><input type="checkbox" name="mirror" ${c.mirror ? "checked" : ""}> Espelhar (virar para o outro lado)</label>
@@ -63,9 +59,9 @@ export class MiniApp extends HtmlApp {
         </div>
       </div>
       <div class="lsr-row lsr-foot">
-        <button type="button" data-action="reset"><i class="fa-solid fa-rotate-left"></i> Token normal</button>
+        <button type="button" data-action="reset"><i class="lsr-ic lsr-ic-rotate-ccw"></i> Token normal</button>
         <span class="lsr-grow"></span>
-        <button type="button" class="lsr-primary" data-action="apply"><i class="fa-solid fa-check"></i> Aplicar</button>
+        <button type="button" class="lsr-primary" data-action="apply"><i class="lsr-ic lsr-ic-check"></i> Aplicar</button>
       </div>
     </div>`;
   }
@@ -97,13 +93,15 @@ export class MiniApp extends HtmlApp {
   static async #onApply() {
     const c = this.cfg;
     if ( !c.src ) return ui.notifications.warn(`${MODULE_TITLE}: escolha a imagem da mini.`);
+    const targets = ownedSelected();
+    if ( !targets.length ) return ui.notifications.warn(`${MODULE_TITLE}: selecione no mapa o token do seu mech primeiro.`);
     const sx = c.scale * (c.mirror ? -1 : 1);
     const patch = {
       "texture.src": c.src, "texture.fit": "contain", "texture.scaleX": sx, "texture.scaleY": c.scale,
       "texture.anchorX": 0.5, "texture.anchorY": c.anchorY, lockRotation: true, "ring.enabled": false,
       [`flags.${MODULE_ID}.mini`]: { src: c.src, scale: c.scale, anchorY: c.anchorY }
     };
-    for ( const t of ownedSelected() ) {
+    for ( const t of targets ) {
       await t.update(patch);
       if ( c.prototype && t.actor?.isOwner ) {
         const proto = Object.fromEntries(Object.entries(patch).map(([k, v]) => [`prototypeToken.${k}`, v]));
@@ -122,11 +120,6 @@ export class MiniApp extends HtmlApp {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Terrain elevation                                                  */
-/* ------------------------------------------------------------------ */
-
-/** Highest terrain level under a token (0 if outside the map). */
 export function terrainHeight(token) {
   const scene = token.parent;
   const map = getMap(scene);
@@ -149,7 +142,6 @@ export function terrainHeight(token) {
   return h;
 }
 
-/** moveToken hook: the client that moved the token sets its elevation to the ground after the animation. */
 export async function onMoveToken(token, movement, operation, user) {
   if ( user?.id !== game.user.id || !game.settings.get(MODULE_ID, "autoElevation") ) return;
   if ( token.getFlag(MODULE_ID, "flying") ) return;
@@ -158,12 +150,10 @@ export async function onMoveToken(token, movement, operation, user) {
   try {
     await token.object?.movementAnimationPromise;
   } catch {
-    /* animation interrupted */
   }
   if ( token.elevation !== h ) await token.update({ elevation: h });
 }
 
-/** Token HUD button: "voando" keeps the elevation the player typed. */
 export function onRenderTokenHUD(hud, html) {
   const token = hud.document ?? hud.object?.document;
   if ( !token || !getMap(token.parent) || !game.settings.get(MODULE_ID, "autoElevation") ) return;
@@ -173,10 +163,13 @@ export function onRenderTokenHUD(hud, html) {
   const flying = !!token.getFlag(MODULE_ID, "flying");
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = `control-icon${flying ? " active" : ""}`;
+  col.querySelector(".lsr-fly")?.remove();
+  btn.className = `control-icon lsr-fly${flying ? " active" : ""}`;
   btn.dataset.tooltip = flying ? "Voando: o módulo não mexe na elevação" : "No chão: elevação = altura do terreno (clique para voar)";
-  btn.innerHTML = `<i class="fa-solid ${flying ? "fa-jet-fighter-up" : "fa-shoe-prints"}"></i>`;
-  btn.addEventListener("click", async ev => {
+  btn.setAttribute("aria-label", btn.dataset.tooltip);
+  btn.setAttribute("aria-pressed", String(flying));
+  btn.innerHTML = `<i class="lsr-ic ${flying ? "lsr-ic-plane-takeoff" : "lsr-ic-footprints"}"></i>`;
+  btn.addEventListener("click", guard(async ev => {
     ev.preventDefault();
     ev.stopPropagation();
     await token.setFlag(MODULE_ID, "flying", !flying);
@@ -185,6 +178,6 @@ export function onRenderTokenHUD(hud, html) {
       if ( h !== null ) await token.update({ elevation: h });
     }
     hud.render();
-  });
+  }, "elevação"));
   col.appendChild(btn);
 }

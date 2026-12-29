@@ -1,16 +1,10 @@
-/**
- * Zone and terrain editor (GM) for the scene being viewed.
- * Zones: paint / erase hexes, rename, recolour, hide from players, add or delete zones.
- * Terrain: raise / lower, change ground, put or remove objects; "Repintar" uploads a new background.
- * Zone drawings moved or reshaped by hand are read back into hexes when the editor opens.
- */
 import { FLAG_MAP, MODULE_ID, MODULE_TITLE } from "./constants.mjs";
 import { HtmlApp, opt } from "./html-app.mjs";
 import { guard, guardActions } from "./errors.mjs";
 import { ZONE_KINDS } from "./data/sitreps.mjs";
 import { GROUND, PROPS } from "./data/terrain.mjs";
 import { getMap, repaintScene, sceneGeometry } from "./scene-builder.mjs";
-import { inShapes, rebuildZoneDrawings, zoneShapes } from "./zones.mjs";
+import { inShapes, rebuildZoneDrawings, zoneHidden, zoneShapes } from "./zones.mjs";
 import { cellOf, setCell } from "./generator.mjs";
 import { esc } from "./briefing.mjs";
 import { ringsAround } from "./hexgrid.mjs";
@@ -24,7 +18,7 @@ export class EditorApp extends HtmlApp {
     this.map = getMap(scene);
     this.geo = sceneGeometry(scene, this.map);
     this.brush = { mode: "off", zone: this.map.zones[0]?.id ?? null, ground: "g", prop: "R", size: 1, radius: 0, newKind: "CZ" };
-    this.dirtyTerrain = false;
+    this.dirtyTerrain = !!this.map.stale;
     this.dirtyZones = new Set();
     this.#syncFromDrawings();
     this.#bound = {
@@ -42,7 +36,7 @@ export class EditorApp extends HtmlApp {
   static DEFAULT_OPTIONS = {
     id: APP_ID,
     classes: ["lancer-sitreps", "lsr-editor"],
-    window: { title: "Lancer Sitreps — zonas e terreno", icon: "fa-solid fa-draw-polygon", resizable: true },
+    window: { title: "Lancer Sitreps: zonas e terreno", icon: "lsr-ic lsr-ic-vector-polygon", resizable: true },
     position: { width: 420, height: 720, left: 120, top: 80 },
     actions: guardActions({
       mode: EditorApp.#onMode,
@@ -65,13 +59,17 @@ export class EditorApp extends HtmlApp {
     return app;
   }
 
-  /** Read zone cells back from the drawings (the GM may have moved or reshaped them). */
   #syncFromDrawings() {
     const shapes = zoneShapes(this.scene);
     let changed = false;
     for ( const z of this.map.zones ) {
       const sh = shapes.get(z.id);
       if ( !sh?.length ) continue;
+      const hidden = zoneHidden(this.scene, z);
+      if ( hidden !== !!z.hidden ) {
+        z.hidden = hidden;
+        changed = true;
+      }
       const cells = [];
       for ( let k = 0; k < this.map.cols * this.map.rows; k++ ) {
         const c = this.geo.centers[k];
@@ -82,34 +80,34 @@ export class EditorApp extends HtmlApp {
         changed = true;
       }
     }
-    if ( changed ) this.scene.update({ [`flags.${MODULE_ID}.${FLAG_MAP}.zones`]: this.map.zones });
+    if ( changed ) guard(() => this.scene.update({ [`flags.${MODULE_ID}.${FLAG_MAP}.zones`]: this.map.zones }), "zonas")();
   }
 
   renderBody() {
     const b = this.brush;
     const modes = [
-      ["off", "fa-hand", "Desligado (usar o canvas normalmente)"],
-      ["paint", "fa-paintbrush", "Pintar a zona escolhida"],
-      ["erase", "fa-eraser", "Tirar hexágonos da zona escolhida"],
-      ["raise", "fa-arrow-up", "Subir 1 nível"],
-      ["lower", "fa-arrow-down", "Descer 1 nível"],
-      ["ground", "fa-mountain", "Trocar o terreno"],
-      ["prop", "fa-cubes", "Pôr objeto"],
-      ["clear", "fa-broom", "Tirar objeto"]
+      ["off", "lsr-ic-hand", "Desligado (usar o canvas normalmente)"],
+      ["paint", "lsr-ic-paintbrush", "Pintar a zona escolhida"],
+      ["erase", "lsr-ic-eraser", "Tirar hexágonos da zona escolhida"],
+      ["raise", "lsr-ic-arrow-up", "Subir 1 nível"],
+      ["lower", "lsr-ic-arrow-down", "Descer 1 nível"],
+      ["ground", "lsr-ic-mountain", "Trocar o terreno"],
+      ["prop", "lsr-ic-cube", "Pôr objeto"],
+      ["clear", "lsr-ic-broom-sparkles", "Tirar objeto"]
     ];
     const zones = this.map.zones.map(z => `
       <li class="lsr-zone ${z.id === b.zone ? "active" : ""}" data-zone="${z.id}">
         <input type="color" value="${esc(z.color)}" data-field="color" data-tooltip="Cor">
         <input type="text" value="${esc(z.label)}" data-field="label" data-tooltip="${esc(z.title)}">
         <span class="lsr-count">${z.cells.length}</span>
-        <button type="button" data-action="pickZone" data-tooltip="Usar no pincel"><i class="fa-solid fa-paintbrush"></i></button>
-        <button type="button" data-action="toggleHidden" data-tooltip="${z.hidden ? "Escondida dos jogadores" : "Visível aos jogadores"}"><i class="fa-solid ${z.hidden ? "fa-eye-slash" : "fa-eye"}"></i></button>
-        <button type="button" data-action="deleteZone" data-tooltip="Apagar zona"><i class="fa-solid fa-trash"></i></button>
+        <button type="button" data-action="pickZone" data-tooltip="Usar no pincel"><i class="lsr-ic lsr-ic-paintbrush"></i></button>
+        <button type="button" data-action="toggleHidden" data-tooltip="${z.hidden ? "Escondida dos jogadores" : "Visível aos jogadores"}"><i class="lsr-ic ${z.hidden ? "lsr-ic-eye-off" : "lsr-ic-eye"}"></i></button>
+        <button type="button" data-action="deleteZone" data-tooltip="Apagar zona"><i class="lsr-ic lsr-ic-trash"></i></button>
       </li>`).join("");
     return `
     <div class="lsr-editor-body" data-keep-scroll>
       <p class="lsr-hint">Cena: <b>${esc(this.scene.name)}</b>. Escolha um pincel e clique ou arraste no mapa. As zonas também podem ser movidas e reformatadas como desenhos comuns (camada de Desenhos); o editor lê o formato novo ao abrir.</p>
-      <div class="lsr-modes">${modes.map(([m, icon, tip]) => `<button type="button" data-action="mode" data-mode="${m}" class="${b.mode === m ? "active" : ""}" data-tooltip="${tip}"><i class="fa-solid ${icon}"></i></button>`).join("")}</div>
+      <div class="lsr-modes">${modes.map(([m, icon, tip]) => `<button type="button" data-action="mode" data-mode="${m}" class="${b.mode === m ? "active" : ""}" data-tooltip="${tip}"><i class="lsr-ic ${icon}"></i></button>`).join("")}</div>
       <div class="lsr-grid2">
         <label>Raio do pincel<select data-brush="radius">${[0, 1, 2, 3].map(r => opt(r, r ? `${r} (${(3 * r * (r + 1)) + 1} hex)` : "1 hex", r === b.radius)).join("")}</select></label>
         <label>Terreno<select data-brush="ground">${Object.entries(GROUND).map(([k, g]) => opt(k, g.name, k === b.ground)).join("")}</select></label>
@@ -118,18 +116,18 @@ export class EditorApp extends HtmlApp {
       </div>
       <h3>Zonas</h3>
       <ul class="lsr-zones">${zones}</ul>
-      <div class="lsr-row"><select data-brush="newKind">${Object.entries(ZONE_KINDS).map(([k, z]) => opt(k, `${z.short} — ${z.label}`, k === b.newKind)).join("")}</select>
-        <button type="button" data-action="addZone"><i class="fa-solid fa-plus"></i> Nova zona</button></div>
+      <div class="lsr-row"><select data-brush="newKind">${Object.entries(ZONE_KINDS).map(([k, z]) => opt(k, `${z.short}: ${z.label}`, k === b.newKind)).join("")}</select>
+        <button type="button" data-action="addZone"><i class="lsr-ic lsr-ic-plus"></i> Nova zona</button></div>
       <h3>Altura dos hexágonos</h3>
-      <label>Altura visual dos degraus <output>${(this.map.lift ?? 0.15).toFixed(2)}</output><input type="range" data-lift min="0.05" max="0.35" step="0.01" value="${this.map.lift ?? 0.15}"></label>
+      <label>Altura visual dos degraus <output>${Number(this.map.lift ?? 0.15).toFixed(2).replace(".", ",")}</output><input type="range" data-lift min="0.05" max="0.35" step="0.01" value="${this.map.lift ?? 0.15}"></label>
       <div class="lsr-row">
-        <button type="button" data-action="shiftAll" data-delta="1" data-tooltip="Sobe 1 nível de elevação em todo o terreno (líquidos ficam)"><i class="fa-solid fa-arrow-up"></i> Todo o terreno +1</button>
-        <button type="button" data-action="shiftAll" data-delta="-1" data-tooltip="Desce 1 nível de elevação em todo o terreno (mínimo 0)"><i class="fa-solid fa-arrow-down"></i> Todo o terreno −1</button>
+        <button type="button" data-action="shiftAll" data-delta="1" data-tooltip="Sobe 1 nível de elevação em todo o terreno (líquidos ficam)"><i class="lsr-ic lsr-ic-arrow-up"></i> Todo o terreno +1</button>
+        <button type="button" data-action="shiftAll" data-delta="-1" data-tooltip="Desce 1 nível de elevação em todo o terreno (mínimo 0)"><i class="lsr-ic lsr-ic-arrow-down"></i> Todo o terreno −1</button>
       </div>
-      <p class="lsr-hint">Para hexágonos soltos use os pincéis ↑ e ↓. Depois de mexer, clique em "Repintar fundo".</p>
+      <p class="lsr-hint">Para hexágonos soltos use os pincéis de subir e descer. Depois de mexer, clique em "Repintar fundo".</p>
       <div class="lsr-row lsr-foot">
-        <button type="button" data-action="redrawZones" data-tooltip="Recria os desenhos das zonas a partir dos hexágonos"><i class="fa-solid fa-vector-square"></i> Redesenhar zonas</button>
-        <button type="button" class="${this.dirtyTerrain ? "lsr-primary" : ""}" data-action="repaint" data-tooltip="Gera e envia a imagem de fundo nova"><i class="fa-solid fa-image"></i> Repintar fundo${this.dirtyTerrain ? " *" : ""}</button>
+        <button type="button" data-action="redrawZones" data-tooltip="Recria os desenhos das zonas a partir dos hexágonos"><i class="lsr-ic lsr-ic-vector-square"></i> Redesenhar zonas</button>
+        <button type="button" class="${this.dirtyTerrain ? "lsr-primary" : ""}" data-action="repaint" data-tooltip="Gera e envia a imagem de fundo nova"><i class="lsr-ic lsr-ic-image"></i> ${this.dirtyTerrain ? "Repintar fundo (pendente)" : "Repintar fundo"}</button>
       </div>
     </div>`;
   }
@@ -149,13 +147,14 @@ export class EditorApp extends HtmlApp {
     }, "zona")));
     root.querySelector("[data-lift]")?.addEventListener("input", ev => {
       const out = ev.target.closest("label")?.querySelector("output");
-      if ( out ) out.textContent = Number(ev.target.value).toFixed(2);
+      if ( out ) out.textContent = Number(ev.target.value).toFixed(2).replace(".", ",");
     });
-    root.querySelector("[data-lift]")?.addEventListener("change", ev => {
+    root.querySelector("[data-lift]")?.addEventListener("change", guard(async ev => {
       this.map.lift = Number(ev.target.value) || 0.15;
       this.dirtyTerrain = true;
+      await this.#saveMap();
       this.render();
-    });
+    }, "altura"));
     this.#listen(this.brush.mode !== "off");
   }
 
@@ -240,7 +239,7 @@ export class EditorApp extends HtmlApp {
     const g = this.#gfx;
     g.clear();
     const z = this.map.zones.find(x => x.id === this.brush.zone);
-    const color = Number(`0x${(["paint", "erase"].includes(this.brush.mode) ? z?.color ?? "#ffffff" : "#ffffff").replace("#", "")}`);
+    const color = Number(`0x${(["paint", "erase"].includes(this.brush.mode) ? z?.color ?? "#f6f7f9" : "#f6f7f9").replace("#", "")}`);
     for ( const k of this.#touched ) {
       g.lineStyle(3, color, 0.9);
       g.beginFill(color, this.brush.mode === "erase" ? 0.05 : 0.3);
@@ -258,13 +257,18 @@ export class EditorApp extends HtmlApp {
     const ids = [...this.dirtyZones];
     this.dirtyZones.clear();
     if ( ids.length ) await this.#saveZones(ids);
-    else if ( this.dirtyTerrain ) await this.scene.update({ [`flags.${MODULE_ID}.${FLAG_MAP}`]: this.map });
+    else if ( this.dirtyTerrain ) await this.#saveMap();
     setTimeout(() => this.#clearGfx(), 350);
     this.render();
   }
 
-  async #saveZones(ids) {
+  async #saveMap() {
+    this.map.stale = this.dirtyTerrain;
     await this.scene.update({ [`flags.${MODULE_ID}.${FLAG_MAP}`]: this.map });
+  }
+
+  async #saveZones(ids) {
+    await this.#saveMap();
     for ( const id of ids ) await rebuildZoneDrawings(this.scene, this.map, this.geo, id);
   }
 
@@ -292,7 +296,7 @@ export class EditorApp extends HtmlApp {
     const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Apagar zona" }, content: `<p>Apagar a zona <b>${esc(z.label)}</b> e os desenhos dela?</p>`, rejectClose: false });
     if ( !ok ) return;
     this.map.zones = this.map.zones.filter(x => x !== z);
-    await this.scene.update({ [`flags.${MODULE_ID}.${FLAG_MAP}`]: this.map });
+    await this.#saveMap();
     await rebuildZoneDrawings(this.scene, { ...this.map, zones: [] }, this.geo, z.id);
     if ( this.brush.zone === z.id ) this.brush.zone = this.map.zones[0]?.id ?? null;
     this.render();
@@ -315,7 +319,7 @@ export class EditorApp extends HtmlApp {
     ui.notifications.info(`${MODULE_TITLE}: desenhos das zonas recriados.`);
   }
 
-  static #onShiftAll(event, target) {
+  static async #onShiftAll(event, target) {
     const d = Number(target.dataset.delta) || 0;
     for ( let k = 0; k < this.map.h.length; k++ ) {
       if ( "wWli".includes(this.map.t[k]) ) continue;
@@ -323,7 +327,8 @@ export class EditorApp extends HtmlApp {
     }
     this.map.maxH = Math.max(1, Math.min(9, (this.map.maxH ?? 4) + d));
     this.dirtyTerrain = true;
-    ui.notifications.info(`Lancer Sitreps: terreno ${d > 0 ? "subiu" : "desceu"} 1 nível. Clique em "Repintar fundo" para ver.`);
+    await this.#saveMap();
+    ui.notifications.info(`${MODULE_TITLE}: terreno ${d > 0 ? "subiu" : "desceu"} 1 nível. Clique em "Repintar fundo" para ver.`);
     this.render();
   }
 
@@ -331,7 +336,7 @@ export class EditorApp extends HtmlApp {
     target.disabled = true;
     try {
       ui.notifications.info(`${MODULE_TITLE}: repintando o fundo…`);
-      await repaintScene(this.scene, this.map);
+      await repaintScene(this.scene, { ...this.map, stale: false });
       this.dirtyTerrain = false;
       ui.notifications.info(`${MODULE_TITLE}: fundo atualizado.`);
     } finally {

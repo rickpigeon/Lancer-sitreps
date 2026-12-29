@@ -1,8 +1,3 @@
-/**
- * Screen effects for the 20 environments (Lancer core book p. 278-279) plus a few extra looks.
- * particles: { kind, n (per 1000×1000 px), color, speed (px/s), angle (deg, 90 = down), size, wobble, alpha }
- * kind: flake | streak | dot | ember | blob | spark
- */
 export const FX_PRESETS = {
   1: { name: "Flora ou Fauna Perigosa", tint: "rgba(80,140,40,0.08)", vignette: "rgba(40,90,20,0.35)",
     particles: [{ kind: "dot", n: 45, color: "#d8ff7a", speed: 18, angle: -70, size: 2.5, wobble: 25, alpha: 0.75 }, { kind: "blob", n: 6, color: "#6ab04a", speed: 8, angle: 10, size: 120, alpha: 0.08 }] },

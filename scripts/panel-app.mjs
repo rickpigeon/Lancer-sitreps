@@ -1,13 +1,9 @@
-/**
- * Sitrep panel for everybody (players read, GM drives): rules, round, live zone control,
- * score, reinforcement IZs, the Objective and the True CZ of Recon.
- */
-import { FLAG_MAP, FLAG_STATE, MODULE_ID, MODULE_TITLE } from "./constants.mjs";
-import { HtmlApp, opt } from "./html-app.mjs";
-import { guardActions } from "./errors.mjs";
+import { FLAG_MAP, MODULE_ID, MODULE_TITLE } from "./constants.mjs";
+import { HtmlApp, opt, whenReleased } from "./html-app.mjs";
+import { guard, guardActions } from "./errors.mjs";
 import { SITREPS } from "./data/sitreps.mjs";
 import { getMap } from "./scene-builder.mjs";
-import { closeRound, controlLabel, evaluate, fmt, getState, newState, saveState, verdictOf } from "./scoring.mjs";
+import { closeRound, controlLabel, evaluate, fmt, getState, newState, updateState, verdictOf } from "./scoring.mjs";
 import { getSecrets, setSecrets } from "./secrets.mjs";
 import { esc, sitrepRulesHTML } from "./briefing.mjs";
 import { ENVIRONMENTS } from "./data/worlds.mjs";
@@ -15,6 +11,7 @@ import { FX_ORDER, FX_PRESETS } from "./data/effects.mjs";
 import { getFx } from "./effects.mjs";
 import { closeSitrepScene } from "./closing.mjs";
 import { renderHud } from "./initiative-hud.mjs";
+import { zoneHidden } from "./zones.mjs";
 
 const APP_ID = `${MODULE_ID}-panel`;
 
@@ -35,7 +32,7 @@ export class PanelApp extends HtmlApp {
   static DEFAULT_OPTIONS = {
     id: APP_ID,
     classes: ["lancer-sitreps", "lsr-panel"],
-    window: { title: "Sitrep", icon: "fa-solid fa-flag", resizable: true },
+    window: { title: "Sitrep", icon: "lsr-ic lsr-ic-flag", resizable: true },
     position: { width: 440, height: 680, top: 70 },
     actions: guardActions({
       score: PanelApp.#onScore,
@@ -68,10 +65,9 @@ export class PanelApp extends HtmlApp {
     return app;
   }
 
-  /** Re-render the open panel (zone control changes as tokens move). */
   static refresh() {
     const app = foundry.applications.instances.get(APP_ID);
-    if ( app?.rendered ) app.render();
+    if ( app?.rendered ) whenReleased(app.element, () => app.rendered && app.render());
   }
 
   get title() {
@@ -89,65 +85,62 @@ export class PanelApp extends HtmlApp {
     const secrets = gm ? getSecrets(scene.id) : {};
     const ev = evaluate(scene, map, state, secrets);
     const cRound = combatRound(scene);
-    const round = cRound ?? state.round;
+    const round = cRound || state.round;
+    const now = cRound || (state.round + 1);
+    const seen = z => gm || !zoneHidden(scene, z);
     const parts = [];
 
-    parts.push(`<div class="lsr-head"><div class="lsr-round"><span>Rodada</span><b>${round || "—"}</b><small>de ${s.rounds}</small></div>
+    parts.push(`<div class="lsr-head"><div class="lsr-round"><span>Rodada</span><b>${round || 0}</b><small>de ${s.rounds}</small></div>
       <div class="lsr-scoreboard">${this.#scoreboard(map, state, ev)}</div></div>`);
     if ( state.finished ) parts.push(`<p class="lsr-verdict lsr-${state.finished.side}">${esc(state.finished.text)}</p>`);
 
-    /* zones */
     const rows = ev.lines.map(l => {
-      if ( !l.zone ) return "";
-      const extra = ev.mode === "gauntlet" ? ` · peso inimigo ${fmt(l.enemyW)}` : "";
-      const tag = ev.mode === "recon" && gm ? (l.isTrue ? ` <i class="fa-solid fa-star" data-tooltip="CZ Verdadeira (só o mestre vê)"></i>` : "") : "";
-      const checked = ev.mode === "recon" && l.checked ? ` <i class="fa-solid fa-magnifying-glass" data-tooltip="Já verificada"></i>` : "";
-      const reconBtns = ev.mode === "recon" && gm ? `<button type="button" data-action="trueCz" data-zone="${l.zone.id}" data-tooltip="Marcar como CZ Verdadeira"><i class="fa-regular fa-star"></i></button><button type="button" data-action="checkCz" data-zone="${l.zone.id}" data-tooltip="Um PJ verificou esta CZ (ação completa): anuncia no chat se é a Verdadeira"><i class="fa-solid fa-magnifying-glass"></i></button>` : "";
+      if ( !l.zone || !seen(l.zone) ) return "";
+      const extra = ev.mode === "gauntlet" ? `, peso inimigo ${fmt(l.enemyW)}` : "";
+      const tag = ev.mode === "recon" && gm ? (l.isTrue ? ` <i class="lsr-ic lsr-ic-star" data-tooltip="CZ Verdadeira (só o mestre vê)"></i>` : "") : "";
+      const checked = ev.mode === "recon" && l.checked ? ` <i class="lsr-ic lsr-ic-search" data-tooltip="Já verificada"></i>` : "";
+      const reconBtns = ev.mode === "recon" && gm ? `<button type="button" data-action="trueCz" data-zone="${l.zone.id}" data-tooltip="Marcar como CZ Verdadeira"><i class="lsr-ic lsr-ic-star-line"></i></button><button type="button" data-action="checkCz" data-zone="${l.zone.id}" data-tooltip="Um PJ verificou esta CZ (ação completa): anuncia no chat se é a Verdadeira"><i class="lsr-ic lsr-ic-search"></i></button>` : "";
       return `<li class="lsr-ctl lsr-ctl-${l.control ?? "none"}"><span class="lsr-chip" style="background:${esc(l.zone.color)}"></span><b>${esc(l.zone.label)}</b>${tag}${checked}
         <span class="lsr-grow">${controlLabel(l.control)} <small>(${l.pc} PJ × ${l.enemy} inim.${extra})</small></span>${reconBtns}</li>`;
     }).join("");
     if ( rows ) parts.push(`<h3>Zonas agora</h3><ul class="lsr-ctls">${rows}</ul>`);
     if ( ev.mode === "recon" && gm && !secrets.trueCz ) parts.push(`<p class="lsr-warn">Marque a CZ Verdadeira (estrela). Só o mestre vê.</p>`);
 
-    /* objective */
     if ( ev.mode === "objective" ) {
       const o = state.objective;
       parts.push(`<h3>Objetivo</h3><div class="lsr-objective">
         <label>Tamanho ${gm ? `<select data-obj="size">${[0.5, 1, 2].map(v => opt(v, v === 0.5 ? "½" : String(v), Number(o.size) === v)).join("")}</select>` : `<b>${o.size === 0.5 ? "½" : o.size}</b>`}</label>
         <span>PV <b>${o.hp}</b>/${o.max}</span>
         ${gm ? `<button type="button" data-action="objHp" data-delta="-5">−5</button><button type="button" data-action="objHp" data-delta="-1">−1</button><button type="button" data-action="objHp" data-delta="1">+1</button>` : ""}
-        <span>Evasão 10 · Def-E 10 · Blindagem 0</span>
-        ${gm ? `<button type="button" data-action="objFlag" data-flag="extracted" class="${o.extracted ? "active" : ""}"><i class="fa-solid fa-helicopter"></i> Extraído</button>
-        <button type="button" data-action="objFlag" data-flag="destroyed" class="${o.destroyed ? "active" : ""}"><i class="fa-solid fa-burst"></i> Destruído</button>` : `${o.extracted ? "<b>Extraído!</b>" : ""}${o.destroyed ? "<b>Destruído</b>" : ""}`}
+        <span>Evasão 10, Def-E 10, Blindagem 0</span>
+        ${gm ? `<button type="button" data-action="objFlag" data-flag="extracted" class="${o.extracted ? "active" : ""}"><i class="lsr-ic lsr-ic-helicopter"></i> Extraído</button>
+        <button type="button" data-action="objFlag" data-flag="destroyed" class="${o.destroyed ? "active" : ""}"><i class="lsr-ic lsr-ic-badge-alert"></i> Destruído</button>` : `${o.extracted ? "<b>Extraído!</b>" : ""}${o.destroyed ? "<b>Destruído</b>" : ""}`}
       </div>`);
     }
 
-    /* reinforcements */
-    const izs = map.zones.filter(z => z.kinds.includes("IZ"));
+    const izs = map.zones.filter(z => z.kinds.includes("IZ") && seen(z));
     if ( izs.length && s.reinforcements ) {
-      const last = state.iz?.[state.iz.length - 1];
-      const prev = state.iz?.filter(e => e.round < (round || 0)).slice(-1)[0];
+      const used = state.iz?.find(e => e.round === now);
+      const prev = state.iz?.filter(e => e.round < now).slice(-1)[0];
       const izBtns = izs.map(z => {
-        const usedNow = last && last.round === round && last.zones.includes(z.id);
+        const usedNow = !!used?.zones.includes(z.id);
         const blocked = s.izRule?.distinct && prev && prev.zones.includes(z.id);
         return `<button type="button" ${gm ? `data-action="iz" data-zone="${z.id}"` : "disabled"} class="${usedNow ? "active" : ""} ${blocked ? "lsr-blocked" : ""}" data-tooltip="${blocked ? "Usada na rodada anterior: não pode repetir" : "Reforços chegaram aqui nesta rodada"}">${esc(z.label)}</button>`;
       }).join("");
       parts.push(`<h3>Reforços</h3><p class="lsr-hint">${esc(s.reinforcements)}</p><div class="lsr-row lsr-iz">${izBtns}</div>`);
     }
 
-    /* GM controls */
     if ( gm ) {
       parts.push(`<div class="lsr-row lsr-foot">
-        <button type="button" data-action="score" data-tooltip="Fecha a rodada ${round || state.round + 1}: pontua e anuncia no chat"><i class="fa-solid fa-flag-checkered"></i> Fechar rodada</button>
-        <button type="button" data-action="undo" data-tooltip="Desfaz o último fechamento"><i class="fa-solid fa-rotate-left"></i></button>
-        <button type="button" data-action="verdict" data-tooltip="Anuncia o resultado agora"><i class="fa-solid fa-trophy"></i></button>
-        <button type="button" data-action="announce" data-tooltip="Mostra as regras do sitrep no chat"><i class="fa-solid fa-bullhorn"></i></button>
-        <button type="button" data-action="reset" data-tooltip="Zera placar e rodadas"><i class="fa-solid fa-trash-can-arrow-up"></i></button>
+        <button type="button" data-action="score" data-tooltip="Fecha a rodada ${now}: pontua e anuncia no chat"><i class="lsr-ic lsr-ic-flag"></i> Fechar rodada</button>
+        <button type="button" data-action="undo" data-tooltip="Desfaz o último fechamento"><i class="lsr-ic lsr-ic-rotate-ccw"></i></button>
+        <button type="button" data-action="verdict" data-tooltip="Anuncia o resultado agora"><i class="lsr-ic lsr-ic-trophy"></i></button>
+        <button type="button" data-action="announce" data-tooltip="Mostra as regras do sitrep no chat"><i class="lsr-ic lsr-ic-megaphone"></i></button>
+        <button type="button" data-action="reset" data-tooltip="Zera placar e rodadas"><i class="lsr-ic lsr-ic-trash"></i></button>
       </div>
       <p class="lsr-hint">${game.settings.get(MODULE_ID, "autoScore") ? "Com combate ativo nesta cena, a rodada fecha sozinha quando o rastreador passa para a seguinte." : "Fechamento automático desligado nas configurações."} Lados: disposição Amistosa = PJs; Hostil/Secreta = inimigos; tokens escondidos, derrotados e deployables não contam.</p>`);
     }
 
-    /* screen effects, initiative HUD, closing */
     const fx = getFx(scene) ?? { on: false, preset: "fog", intensity: 1 };
     const hudMode = game.settings.get(MODULE_ID, "initiativeHud");
     const myFx = game.settings.get(MODULE_ID, "effects");
@@ -155,41 +148,42 @@ export class PanelApp extends HtmlApp {
     const fxCtl = gm
       ? `<div class="lsr-fxctl"><select data-fx="preset">${FX_ORDER.map(k => opt(k, fxLabel(k), String(fx.preset) === k)).join("")}</select>
         <label class="lsr-fxint">Intensidade <input type="range" data-fx="intensity" min="0.2" max="2" step="0.1" value="${fx.intensity ?? 1}"></label>
-        <button type="button" data-action="fxToggle" class="${fx.on ? "active" : ""}" data-tooltip="Liga ou desliga o efeito de ambiente para todos"><i class="fa-solid fa-cloud-bolt"></i> ${fx.on ? "Efeito ligado" : "Efeito desligado"}</button></div>`
+        <button type="button" data-action="fxToggle" class="${fx.on ? "active" : ""}" data-tooltip="Liga ou desliga o efeito de ambiente para todos"><i class="lsr-ic lsr-ic-cloud-lightning"></i> ${fx.on ? "Efeito ligado" : "Efeito desligado"}</button></div>`
       : `<p>Efeito: <b>${fx.on ? esc(FX_PRESETS[fx.preset]?.name ?? "") : "nenhum"}</b></p>`;
     parts.push(`<h3>Tela</h3>${fxCtl}
       <div class="lsr-row">
-        <button type="button" data-action="fxToggle" data-local="1" class="${myFx ? "active" : ""}" data-tooltip="Só para você: mostrar os efeitos de ambiente"><i class="fa-solid fa-eye"></i> Efeitos na minha tela</button>
-        <button type="button" data-action="hudToggle" class="${hudMode !== "never" ? "active" : ""}" data-tooltip="Só para você: barra de iniciativa no topo"><i class="fa-solid fa-bars-staggered"></i> HUD de iniciativa</button>
+        <button type="button" data-action="fxToggle" data-local="1" class="${myFx ? "active" : ""}" data-tooltip="Só para você: mostrar os efeitos de ambiente"><i class="lsr-ic lsr-ic-eye"></i> Efeitos na minha tela</button>
+        <button type="button" data-action="hudToggle" class="${hudMode !== "never" ? "active" : ""}" data-tooltip="Só para você: barra de iniciativa no topo"><i class="lsr-ic lsr-ic-align-left"></i> HUD de iniciativa</button>
       </div>
-      ${gm ? `<div class="lsr-row lsr-foot"><button type="button" class="lsr-danger" data-action="closeScene" data-tooltip="Encerra o sitrep e leva todos de volta para a cena anterior"><i class="fa-solid fa-right-from-bracket"></i> Encerrar cena e voltar</button></div>` : ""}`);
+      ${gm ? `<div class="lsr-row lsr-foot"><button type="button" class="lsr-danger" data-action="closeScene" data-tooltip="Encerra o sitrep e leva todos de volta para a cena anterior"><i class="lsr-ic lsr-ic-log-out"></i> Encerrar cena e voltar</button></div>` : ""}`);
 
     const env = map.world?.env ? ENVIRONMENTS[map.world.env - 1] : null;
-    if ( env ) parts.push(`<details><summary>Ambiente: ${esc(env.name)}</summary><p>${esc(env.rule)}</p></details>`);
-    parts.push(`<details ${round ? "" : "open"}><summary>Regras — ${esc(s.pt)} (${esc(s.name)})</summary>${sitrepRulesHTML(map.sitrep)}</details>`);
+    if ( env ) parts.push(`<details data-key="env-${scene.id}"><summary>Ambiente: ${esc(env.name)}</summary><p>${esc(env.rule)}</p></details>`);
+    parts.push(`<details data-key="rules-${scene.id}" ${round ? "" : "open"}><summary>Regras: ${esc(s.pt)} (${esc(s.name)})</summary>${sitrepRulesHTML(map.sitrep)}</details>`);
     return `<div class="lsr-panel-body" data-keep-scroll>${parts.join("")}</div>`;
   }
 
   _onRender(context, options) {
     super._onRender(context, options);
-    this.element.querySelectorAll("[data-fx]").forEach(input => input.addEventListener("change", () => {
+    this.element.querySelectorAll("[data-fx]").forEach(input => input.addEventListener("change", guard(() => {
       const fx = { on: false, preset: "fog", intensity: 1, ...(getFx(this.scene) ?? {}) };
       if ( input.dataset.fx === "preset" ) {
         fx.preset = input.value;
         fx.on = true;
       } else fx.intensity = Number(input.value);
-      this.scene.update({ [`flags.${MODULE_ID}.fx`]: fx });
-    }));
-    this.element.querySelector("[data-obj=size]")?.addEventListener("change", ev => {
+      return this.scene.update({ [`flags.${MODULE_ID}.fx`]: fx });
+    }, "efeito")));
+    this.element.querySelector("[data-obj=size]")?.addEventListener("change", guard(ev => {
       const size = Number(ev.target.value) || 1;
-      this.#mutate(state => {
+      return this.#mutate(state => {
         const o = state.objective;
+        const full = o.hp >= o.max;
         o.size = size;
         o.max = Math.max(1, Math.round(10 * size));
-        o.hp = Math.min(o.hp, o.max) || o.max;
+        if ( o.hp > 0 ) o.hp = full ? o.max : Math.min(o.hp, o.max);
         return state;
       });
-    });
+    }, "objetivo"));
   }
 
   #scoreboard(map, state, ev) {
@@ -210,20 +204,12 @@ export class PanelApp extends HtmlApp {
     }
   }
 
-  async #mutate(fn) {
-    const map = getMap(this.scene);
-    const state = getState(this.scene) ?? newState(map);
-    const out = await fn(state, map);
-    await saveState(this.scene, out ?? state);
+  #mutate(fn) {
+    return updateState(this.scene, getMap(this.scene), fn);
   }
 
   static async #onScore() {
-    const map = getMap(this.scene);
-    const state = getState(this.scene) ?? newState(map);
-    const round = combatRound(this.scene) ?? (state.round + 1);
-    const r = closeRound(this.scene, map, state, round, getSecrets(this.scene.id));
-    await saveState(this.scene, r.state);
-    await postChat(r.html);
+    await scoreRound(this.scene, state => combatRound(this.scene) || (state.round + 1));
   }
 
   static async #onUndo() {
@@ -240,7 +226,7 @@ export class PanelApp extends HtmlApp {
 
   static async #onReset() {
     const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Zerar sitrep" }, content: "<p>Zerar placar, rodadas, reforços e objetivo?</p>", rejectClose: false });
-    if ( ok ) await saveState(this.scene, newState(getMap(this.scene)));
+    if ( ok ) await this.#mutate(() => newState(getMap(this.scene)));
   }
 
   static async #onIz(event, target) {
@@ -248,7 +234,7 @@ export class PanelApp extends HtmlApp {
     const map = getMap(this.scene);
     const s = SITREPS[map.sitrep];
     await this.#mutate(state => {
-      const round = combatRound(this.scene) ?? (state.round + 1);
+      const round = combatRound(this.scene) || (state.round + 1);
       state.iz ??= [];
       let entry = state.iz.find(e => e.round === round);
       if ( !entry ) {
@@ -270,19 +256,21 @@ export class PanelApp extends HtmlApp {
   static async #onObjHp(event, target) {
     await this.#mutate(state => {
       const o = state.objective;
-      o.hp = Math.max(0, Math.min(o.max, o.hp + Number(target.dataset.delta)));
+      const before = o.hp;
+      o.hp = Math.max(0, Math.min(o.max, before + Number(target.dataset.delta)));
       if ( o.hp === 0 ) o.destroyed = true;
+      else if ( before === 0 ) o.destroyed = false;
       return state;
     });
   }
 
   static async #onObjFlag(event, target) {
     const flag = target.dataset.flag;
-    await this.#mutate(async state => {
+    const saved = await this.#mutate(state => {
       state.objective[flag] = !state.objective[flag];
-      if ( state.objective[flag] ) await postChat(`<div class="lsr-chat"><h3>Objetivo ${flag === "extracted" ? "extraído em segurança!" : "destruído."}</h3></div>`);
       return state;
     });
+    if ( saved.objective[flag] ) await postChat(`<div class="lsr-chat"><h3>Objetivo ${flag === "extracted" ? "extraído em segurança!" : "destruído."}</h3></div>`);
   }
 
   static async #onTrueCz(event, target) {
@@ -339,19 +327,24 @@ export class PanelApp extends HtmlApp {
   }
 }
 
-/** Close the round automatically when the combat tracker advances (active GM only). */
-export async function onCombatRound(combat, changed) {
-  if ( !game.users.activeGM?.isSelf || !("round" in changed) ) return;
-  if ( !game.settings.get(MODULE_ID, "autoScore") ) return;
-  const scene = combat.scene ?? game.scenes.viewed;
+async function scoreRound(scene, roundOf) {
   const map = getMap(scene);
-  if ( !map ) return;
-  const ended = (changed.round ?? 0) - 1;
-  const state = getState(scene) ?? newState(map);
-  if ( ended < 1 || state.history?.some(h => h.round === ended) ) return;
-  const r = closeRound(scene, map, state, ended, getSecrets(scene.id));
-  await saveState(scene, r.state);
-  await postChat(r.html);
+  let result = null;
+  await updateState(scene, map, state => {
+    const round = roundOf(state);
+    if ( !round ) return null;
+    result = closeRound(scene, map, state, round, getSecrets(scene.id));
+    return result.state;
+  });
+  if ( result ) await postChat(result.html, { gmOnly: result.gmOnly });
 }
 
-export { FLAG_STATE };
+export async function onCombatRound(combat, changed, options) {
+  if ( !game.users.activeGM?.isSelf || !("round" in changed) || options?.direction < 0 ) return;
+  if ( !game.settings.get(MODULE_ID, "autoScore") ) return;
+  const scene = combat.scene ?? game.scenes.viewed;
+  if ( !getMap(scene) ) return;
+  const ended = (changed.round ?? 0) - 1;
+  if ( ended < 1 ) return;
+  await scoreRound(scene, state => (state.history?.some(h => h.round === ended) ? 0 : ended));
+}

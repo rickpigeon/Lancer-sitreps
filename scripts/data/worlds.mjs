@@ -1,9 +1,3 @@
-/**
- * ITERATIVE WORLD-BUILDING (Lancer core book pp. 274-279), d20 tables in Portuguese.
- * `biomes` = biomes of this module that fit the entry (the generator picks one of them).
- */
-
-/** World types, d20 (p. 274). */
 export const WORLD_TYPES = [
   { n: 1, text: "Árido, sem atmosfera nem água e com poucos recursos; sob um bombardeio incessante de radiação.", biomes: ["regolith", "irradiated"] },
   { n: 2, text: "Árido, de atmosfera rala e sol distante; frio e morto, um vento solitário varre planícies de gelo escuro e pedra.", biomes: ["tundra", "glacier"] },
@@ -27,7 +21,6 @@ export const WORLD_TYPES = [
   { n: 20, text: "Um mundo antigo banhado por uma estrela vermelha e inchada; tudo tem uma simetria terrível, como se orientado em volta de um único marco.", biomes: ["redgiant", "monolith"] }
 ];
 
-/** Defining natural feature, d20 (p. 275). */
 export const NATURAL_FEATURES = [
   "Tempestades Centenárias: furacões cada vez mais frequentes e longos.",
   "Tectônica Ativa: terremotos mais comuns que em outros mundos (tsunamis em mundos-oceano).",
@@ -44,14 +37,13 @@ export const NATURAL_FEATURES = [
   "Monumento da Vergonha: abandonado após um colapso climático, virou depósito de lixo de naves e corpro-estados.",
   "Quarentena: a burocracia da Union esconde este mundo do resto da galáxia.",
   "Atmosfera Respirável: humanos respiram aqui sem EVA nem filtros.",
-  "Gravidade Alta: 1–2 g acima do padrão de Cradle.",
-  "Gravidade Baixa: 0,1–0,99 g abaixo do padrão de Cradle.",
+  "Gravidade Alta: 1 a 2 g acima do padrão de Cradle.",
+  "Gravidade Baixa: 0,1 a 0,99 g abaixo do padrão de Cradle.",
   "Sol Duro: a atmosfera quase não protege do UV; sair de dia sem proteção é arriscado.",
-  "Terra dos Sonhos: algo de outro mundo — ilhas flutuantes, oceanos de mercúrio, florestas que andam.",
+  "Terra dos Sonhos: algo de outro mundo: ilhas flutuantes, oceanos de mercúrio, florestas que andam.",
   "Pó e Ecos: ruínas antigas, anteriores à Queda, de origem desconhecida."
 ];
 
-/** Defining anthropocentric feature, d20 (pp. 276-277), short. */
 export const ANTHRO_FEATURES = [
   "Assentamento novo: drones e subalternos montam a colônia; algumas dezenas de pessoas.",
   "Assentamento de primeira geração: centenas a milhares de habitantes.",
@@ -66,21 +58,17 @@ export const ANTHRO_FEATURES = [
   "Instalação: retransmissor de sensores de longo alcance, alto e remoto.",
   "Instalação: embaixada da Union, modesta, na capital.",
   "Instalação: campus de corpro-estado com grande população fixa.",
-  "Base: Comando Naval regional (SysComm) — perímetros, plataformas de lançamento, bunkers.",
+  "Base: Comando Naval regional (SysComm): perímetros, plataformas de lançamento, bunkers.",
   "Base: Capital do sistema, conjunto de prédios reforçados do governo.",
-  "Base: Elevação — um espaçoporto público enorme.",
-  "Cívico: municipalidades — centenas de milhões em cidades espalhadas por biomas diversos.",
-  "Cívico: arcologias — cidades-ecossistema fechadas, bilhões de habitantes.",
-  "Cívico: metrofaixa — uma mancha urbana única onde vivem bilhões.",
-  "Union: residência do administrador — o centro estratégico do sistema."
+  "Base: Elevação, um espaçoporto público enorme.",
+  "Cívico: municipalidades, centenas de milhões em cidades espalhadas por biomas diversos.",
+  "Cívico: arcologias, cidades-ecossistema fechadas, bilhões de habitantes.",
+  "Cívico: metrofaixa, uma mancha urbana única onde vivem bilhões.",
+  "Union: residência do administrador, o centro estratégico do sistema."
 ];
 
-/**
- * Environments, d20 (pp. 278-279). `rule` is the in-combat effect (summary).
- * Damage icons of the book: ⌀ kinetic, ✷ explosive, ϟ energy, 🌡 heat, 🔥 burn.
- */
 export const ENVIRONMENTS = [
-  { n: 1, name: "Flora ou Fauna Perigosa", rule: "Flora hostil = personagens imóveis de Tamanho 1–2, 5 PV, Evasão 10. Quem se move adjacente faz teste de CASCO ou sofre 3 cinético e fica Imobilizado até a flora ser destruída.", biomes: ["jungle", "swamp", "forest", "fungal"] },
+  { n: 1, name: "Flora ou Fauna Perigosa", rule: "Flora hostil = personagens imóveis de Tamanho 1 a 2, 5 PV, Evasão 10. Quem se move adjacente faz teste de CASCO ou sofre 3 cinético e fica Imobilizado até a flora ser destruída.", biomes: ["jungle", "swamp", "forest", "fungal"] },
   { n: 2, name: "Frio Extremo", rule: "Mechs que não se movem nem dão Boost no turno ficam Imobilizados no fim do turno até passar em CASCO como ação rápida. Todos os mechs têm Resistência a Calor.", biomes: ["glacier", "tundra"] },
   { n: 3, name: "Calor Extremo", rule: "Todo Calor causado por sistemas ou armas (no usuário ou em outros) aumenta em +1.", biomes: ["dunes", "volcanic", "redgiant", "savanna"] },
   { n: 4, name: "Atmosfera Rala", rule: "Todos os personagens têm Resistência a Explosivo.", biomes: ["highlands", "regolith", "tundra"] },

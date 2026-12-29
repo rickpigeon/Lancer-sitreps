@@ -1,8 +1,3 @@
-/**
- * Hex geometry of a map (cell r, c = grid offset i = r + i0, j = c + j0).
- * In Foundry it asks the real grid model (foundry.grid.HexagonalGrid), so the picture always matches the
- * scene grid. Outside Foundry (tests) it uses the same conventions written out by hand.
- */
 const SQRT3 = Math.sqrt(3);
 
 function fallbackGrid({ size, columns, even }) {
@@ -29,7 +24,6 @@ function fallbackGrid({ size, columns, even }) {
       return pts.map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy }));
     },
     getOffset({ x, y }) {
-      /* nearest centre among a small neighbourhood (good enough for tests) */
       const i0 = Math.floor(y / (columns ? sizeY : 0.75 * sizeY));
       const j0 = Math.floor(x / (columns ? 0.75 * sizeX : sizeX));
       let best = { i: i0, j: j0, d: Infinity };
@@ -46,7 +40,6 @@ function fallbackGrid({ size, columns, even }) {
   };
 }
 
-/** Smallest distance between the centre of a hex and the centres around it. */
 function gridMeasure(grid) {
   const o = { i: 6, j: 6 };
   const c = grid.getCenterPoint(o);
@@ -61,7 +54,6 @@ function gridMeasure(grid) {
   return Number.isFinite(best) ? best : 0;
 }
 
-/** A grid model: the Foundry one when available. */
 export function gridModel({ size, columns, even }) {
   const HG = globalThis.foundry?.grid?.HexagonalGrid;
   if ( HG ) {
@@ -74,10 +66,6 @@ export function gridModel({ size, columns, even }) {
   return fallbackGrid({ size, columns, even });
 }
 
-/**
- * Geometry of a map placed at grid offset (i0, j0).
- * grid: a grid model (scene.grid in Foundry, or gridModel()).
- */
 export function makeGeometry(grid, map, i0 = 0, j0 = 0) {
   const { cols, rows } = map;
   const centers = new Array(cols * rows);
@@ -91,10 +79,8 @@ export function makeGeometry(grid, map, i0 = 0, j0 = 0) {
       verts[k] = grid.getVertices(o).map(v => ({ x: v.x, y: v.y }));
     }
   }
-  /* centre-to-centre distance of adjacent hexes, measured (does not rely on what grid.size means) */
   const probe = gridMeasure(grid);
   const size = probe || grid.size || Math.min(grid.sizeX, grid.sizeY);
-  /* neighbours: cells whose centre is one grid size away */
   const neighbors = new Array(cols * rows);
   for ( let r = 0; r < rows; r++ ) {
     for ( let c = 0; c < cols; c++ ) {
@@ -114,7 +100,6 @@ export function makeGeometry(grid, map, i0 = 0, j0 = 0) {
       neighbors[k] = out;
     }
   }
-  /* bounds of the map in canvas pixels */
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -130,7 +115,6 @@ export function makeGeometry(grid, map, i0 = 0, j0 = 0) {
   return {
     grid, size, i0, j0, cols, rows, centers, verts, neighbors,
     bounds: { x0, y0, x1, y1 },
-    /** Map cell index under a canvas point, or -1. */
     cellAt(x, y) {
       const o = grid.getOffset({ x, y });
       const r = o.i - i0;
@@ -144,7 +128,6 @@ export function makeGeometry(grid, map, i0 = 0, j0 = 0) {
   };
 }
 
-/** Hex-distance between two cells (BFS on the neighbour graph, capped). */
 export function ringsAround(geo, startCells, maxDist) {
   const dist = new Map();
   const queue = [];

@@ -1,5 +1,3 @@
-/** Seeded randomness and value noise (pure, no Foundry). */
-
 export function hashString(str) {
   let h = 1779033703 ^ String(str).length;
   for ( let i = 0; i < String(str).length; i++ ) {
@@ -11,7 +9,6 @@ export function hashString(str) {
   return (h ^= h >>> 16) >>> 0;
 }
 
-/** mulberry32 */
 export function makeRng(seed) {
   let a = (typeof seed === "number" ? seed : hashString(seed)) >>> 0;
   const rng = () => {
@@ -44,7 +41,6 @@ export function newSeed() {
   return `${words[Math.floor(r() * words.length)]}-${String(Math.floor(r() * 900) + 100)}`;
 }
 
-/** Smooth 2D value noise with octaves, deterministic per seed. */
 export function makeNoise(seed) {
   const base = hashString(`noise:${seed}`);
   const lattice = (x, y) => {
@@ -80,4 +76,3 @@ export function makeNoise(seed) {
 }
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const lerp = (a, b, t) => a + ((b - a) * t);

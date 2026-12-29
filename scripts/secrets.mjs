@@ -1,10 +1,6 @@
-/**
- * GM-only secrets (the True CZ of Recon). Scene flags reach every client, so secrets live in a
- * journal entry nobody else can see; Foundry never sends it to players.
- */
 import { MODULE_ID } from "./constants.mjs";
 
-const NAME = "Lancer Sitreps — segredos do mestre";
+const NAME = "Lancer Sitreps: segredos do mestre";
 
 function vault() {
   return game.journal?.find(j => j.getFlag(MODULE_ID, "vault")) ?? null;

@@ -1,9 +1,3 @@
-/**
- * Biomes: palette, relief and what grows or stands on the hexes.
- * shape: rolling | terraces | islands | cones | flat | canyon | spires | dunes | plates | crater
- * props: weighted [code, weight] (see terrain.mjs PROPS). tree: style of "T".
- * tops: [low, mid, high, peak] top colours; side: [top band, rock, deep rock]; sky: [top, bottom] of the void.
- */
 export const BIOMES = {
   grassland: {
     name: "Pradaria temperada", group: "Temperado", shape: "rolling", relief: 0.55, water: 0.16,

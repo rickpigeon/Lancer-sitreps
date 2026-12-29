@@ -1,7 +1,3 @@
-/**
- * Zones on the canvas: hex sets → outline polygons (Drawings the GM can move and reshape),
- * and the reverse (which tokens / hexes are inside a zone drawing).
- */
 import { MODULE_ID, FLAG_ZONE } from "./constants.mjs";
 import { shade } from "./color.mjs";
 import { labelCell } from "./render.mjs";
@@ -28,7 +24,6 @@ export function pointInPolygon(x, y, pts) {
   return inside;
 }
 
-/** Remove points that sit on a straight line between their neighbours. */
 function simplify(pts) {
   const out = [];
   for ( let i = 0; i < pts.length; i++ ) {
@@ -41,10 +36,6 @@ function simplify(pts) {
   return out.length >= 3 ? out : pts;
 }
 
-/**
- * Outline polygons of a set of cells: one polygon per connected piece, holes bridged in.
- * Returns [[{x, y}, ...], ...] in canvas coordinates.
- */
 export function outlinePolygons(geo, cells) {
   const set = new Set(cells);
   const next = new Map();
@@ -66,7 +57,7 @@ export function outlinePolygons(geo, cells) {
   }
   const loops = [];
   const used = new Set();
-  for ( const [start, list] of next ) {
+  for ( const list of next.values() ) {
     for ( const edge of list ) {
       if ( used.has(edge) ) continue;
       const loop = [];
@@ -79,17 +70,15 @@ export function outlinePolygons(geo, cells) {
         e = cand[0];
       }
       if ( loop.length >= 3 ) loops.push(simplify(loop));
-      void start;
     }
   }
   if ( !loops.length ) return [];
-  /* outer loops share the orientation of a single hex outline */
   const hexSign = Math.sign(signedArea(geo.verts[cells[0]]));
   const outers = loops.filter(l => Math.sign(signedArea(l)) === hexSign);
   const holes = loops.filter(l => Math.sign(signedArea(l)) !== hexSign);
   const polys = outers.map(o => [...o]);
   for ( const h of holes ) {
-    const owner = polys.findIndex(p => pointInPolygon(h[0].x + 0.1, h[0].y + 0.1, p)) ;
+    const owner = polys.findIndex(p => pointInPolygon(h[0].x + 0.1, h[0].y + 0.1, p));
     const target = owner >= 0 ? owner : 0;
     const poly = polys[target];
     let best = { i: 0, j: 0, d: Infinity };
@@ -104,10 +93,6 @@ export function outlinePolygons(geo, cells) {
   }
   return polys;
 }
-
-/* ------------------------------------------------------------------ */
-/* Drawings                                                           */
-/* ------------------------------------------------------------------ */
 
 export function zoneDrawingsData(map, geo, zone, opts = {}) {
   const out = [];
@@ -130,7 +115,6 @@ export function zoneDrawingsData(map, geo, zone, opts = {}) {
       flags: { [MODULE_ID]: { [FLAG_ZONE]: { id: zone.id, part } } }
     });
   });
-  /* the dark label box, like the zone labels of the book's diagrams */
   const at = labelCell(map, geo, zone);
   if ( at >= 0 ) {
     const c = geo.centers[at];
@@ -143,7 +127,7 @@ export function zoneDrawingsData(map, geo, zone, opts = {}) {
       shape: { type: "r", width: w, height: h },
       fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: shade(zone.color, -0.5), fillAlpha: 0.92,
       strokeWidth: 2, strokeColor: zone.color, strokeAlpha: 1,
-      text: zone.label, fontSize, textColor: "#ffffff", textAlpha: 1, fontFamily: "Signika",
+      text: zone.label, fontSize, textColor: "#f6f7f9", textAlpha: 1, fontFamily: "Signika",
       hidden: !!opts.hidden, locked: false,
       flags: { [MODULE_ID]: { [FLAG_ZONE]: { id: zone.id, label: true } } }
     });
@@ -151,7 +135,6 @@ export function zoneDrawingsData(map, geo, zone, opts = {}) {
   return out;
 }
 
-/** Polygon (canvas points) of a zone drawing, rotation included. */
 export function drawingPolygon(drawing) {
   const d = drawing;
   const sh = d.shape;
@@ -173,7 +156,6 @@ export function drawingPolygon(drawing) {
   return pts;
 }
 
-/** Zone drawings of a scene grouped by zone id (outline parts only). */
 export function zoneShapes(scene) {
   const out = new Map();
   for ( const d of scene.drawings ) {
@@ -185,12 +167,15 @@ export function zoneShapes(scene) {
   return out;
 }
 
-/** Is a canvas point inside any of the polygons? */
+export function zoneHidden(scene, zone) {
+  const own = scene?.drawings?.filter(d => d.getFlag(MODULE_ID, FLAG_ZONE)?.id === zone.id) ?? [];
+  return own.length ? own.every(d => d.hidden) : !!zone.hidden;
+}
+
 export function inShapes(shapes, x, y) {
   return (shapes ?? []).some(poly => pointInPolygon(x, y, poly));
 }
 
-/** Delete our zone drawings (all, or one zone) and create them again from the map. */
 export async function rebuildZoneDrawings(scene, map, geo, onlyId = null, opts = {}) {
   const old = scene.drawings.filter(d => {
     const f = d.getFlag(MODULE_ID, FLAG_ZONE);

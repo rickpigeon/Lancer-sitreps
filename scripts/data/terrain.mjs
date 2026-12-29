@@ -1,10 +1,5 @@
-/**
- * Terrain codes of a map cell and their Lancer effect (core book p. 61 movement/obstruction,
- * p. 62 climbing/falling, p. 65 cover; environment rules p. 278).
- */
 import { PAGES } from "../constants.mjs";
 
-/** Ground of a cell (cells.t). */
 export const GROUND = {
   g: { name: "Terreno aberto", rule: "Sem efeito." },
   r: { name: "Estrada / trilha", rule: "Sem efeito (terreno aberto)." },
@@ -18,7 +13,6 @@ export const GROUND = {
   i: { name: "Gelo liso", rule: `Terreno difícil (p. ${PAGES.movement}).` }
 };
 
-/** Objects standing on a cell (cells.p) with their size (cells.s). */
 export const PROPS = {
   T: { name: "Árvores / vegetação alta", cover: "leve", obstruction: false },
   R: { name: "Rocha", cover: "pesada", obstruction: true },
@@ -47,7 +41,7 @@ export function describeCell(cell, biome) {
     const rule = p.obstruction
       ? `Cobertura ${p.cover} (+${p.cover === "pesada" ? 2 : 1}); obstrução de Tamanho ${cell.s}: bloqueia personagens de Tamanho ${cell.s} ou menor (p. ${PAGES.movement}); dá para escalar (p. ${PAGES.climbing}).`
       : `Cobertura ${p.cover} (+1) (p. ${PAGES.cover}).`;
-    lines.push({ label: "Objeto", value: `${p.name}${p.obstruction ? ` · Tamanho ${cell.s}` : ""}`, rule });
+    lines.push({ label: "Objeto", value: `${p.name}${p.obstruction ? `, Tamanho ${cell.s}` : ""}`, rule });
   }
   return lines;
 }

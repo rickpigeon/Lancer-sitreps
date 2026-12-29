@@ -1,7 +1,3 @@
-/**
- * Objects standing on a hex, drawn as small extruded models seen from above and slightly south
- * (the same light as the terrain: from the upper left). S = hex size in pixels.
- */
 import { mix, rgba, shade } from "./color.mjs";
 
 function shadow(ctx, cx, cy, rx, ry, a = 0.28) {
@@ -28,7 +24,6 @@ function poly(ctx, pts, fill, stroke, lw = 1) {
   }
 }
 
-/** Box with footprint w × d centred at (cx, cy), height hg: top + front + right side. */
 export function box(ctx, cx, cy, w, d, hg, color, opts = {}) {
   const x0 = cx - (w / 2);
   const x1 = cx + (w / 2);
@@ -37,11 +32,8 @@ export function box(ctx, cx, cy, w, d, hg, color, opts = {}) {
   const side = Math.min(w, d) * 0.12;
   const outline = opts.outline ?? rgba("#000000", 0.35);
   shadow(ctx, cx + (w * 0.18) + (hg * 0.15), cy + (d * 0.32), (w * 0.62) + (hg * 0.12), d * 0.42, 0.22);
-  /* right side (lit less) */
   poly(ctx, [[x1, y0 - hg], [x1 + side, y0 - hg + side], [x1 + side, y1 + side], [x1, y1]], shade(color, -0.38), outline);
-  /* front (south) face */
   poly(ctx, [[x0, y1 - hg], [x1, y1 - hg], [x1, y1], [x0, y1]], opts.front ?? shade(color, -0.22), outline);
-  /* top */
   poly(ctx, [[x0, y0 - hg], [x1, y0 - hg], [x1, y1 - hg], [x0, y1 - hg]], opts.top ?? color, outline);
   return { x0, x1, y0, y1, top: y0 - hg, frontTop: y1 - hg };
 }
@@ -58,8 +50,6 @@ function windows(ctx, x0, x1, top, bottom, rng, lit) {
     }
   }
 }
-
-/* ---------------- vegetation ---------------- */
 
 function tree(ctx, style, x, y, sz, biome, rng) {
   const green = biome.tops[1];
@@ -214,12 +204,6 @@ function crystalShards(ctx, x, y, sz, color, rng) {
   }
 }
 
-/* ---------------- props ---------------- */
-
-/**
- * Draw the object of a cell.
- * code: PROPS key, size: 1..3, (cx, cy): centre of the hex top, S: hex size, top: colour of the hex top.
- */
 export function drawProp(ctx, code, size, cx, cy, S, biome, rng, top) {
   const u = S / 100;
   const lift = S * 0.2 * size;
@@ -271,13 +255,11 @@ export function drawProp(ctx, code, size, cx, cy, S, biome, rng, top) {
       const b = box(ctx, cx, cy + (S * 0.06), w, d, hg, biome.urban ? shade(wall, -0.08) : roof, { front: shade(wall, -0.12) });
       windows(ctx, b.x0 + (2 * u), b.x1 - (2 * u), b.frontTop + (3 * u), b.y1 - (4 * u), rng, "#ffe9a6");
       if ( biome.urban ) {
-        /* flat roof with units */
         ctx.fillStyle = shade(roof, 0.1);
         ctx.fillRect(b.x0 + (w * 0.12), b.top + (d * 0.15), w * 0.3, d * 0.3);
         ctx.fillStyle = rgba("#000", 0.25);
         ctx.fillRect(b.x0 + (w * 0.55), b.top + (d * 0.45), w * 0.22, d * 0.22);
       } else {
-        /* pitched roof */
         const ridge = b.top + (d * 0.5);
         poly(ctx, [[b.x0 - (2 * u), b.top + (d * 1.0)], [b.x0 + (w * 0.1), ridge - (d * 0.35)], [b.x1 - (w * 0.1), ridge - (d * 0.35)], [b.x1 + (2 * u), b.top + d]], shade(roof, -0.1), rgba("#3a1a0a", 0.45));
         poly(ctx, [[b.x0 + (w * 0.1), ridge - (d * 0.35)], [b.x1 - (w * 0.1), ridge - (d * 0.35)], [b.x1 - (w * 0.02), ridge - (d * 0.62)], [b.x0 + (w * 0.02), ridge - (d * 0.62)]], shade(roof, 0.12), rgba("#3a1a0a", 0.45));
@@ -317,7 +299,6 @@ export function drawProp(ctx, code, size, cx, cy, S, biome, rng, top) {
       }
       ctx.fillStyle = "#e8c23a";
       ctx.fillRect(cx - (S * 0.32), cy + (S * 0.06) - (S * 0.11 * (size + 0.5)) + (S * 0.08), S * 0.64, S * 0.025);
-      /* sandbags */
       ctx.fillStyle = "#c2a878";
       for ( let i = 0; i < 4; i++ ) {
         ctx.beginPath();

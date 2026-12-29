@@ -1,8 +1,3 @@
-/**
- * Lancer Sitreps — entry point (Foundry VTT v13).
- * Hex map + sitrep generator for LANCER (core book pp. 267-279), zone drawings the GM can adjust,
- * a sitrep panel with scoring, Retrograde-style minis and terrain elevation for tokens.
- */
 import { MODULE_ID, MODULE_TITLE } from "./constants.mjs";
 import { watchUncaught, guard } from "./errors.mjs";
 import { GeneratorApp } from "./generator-app.mjs";
@@ -19,7 +14,7 @@ import { closeSitrepScene, onPreUpdateScene } from "./closing.mjs";
 Hooks.once("init", () => {
   const S = (key, data) => game.settings.register(MODULE_ID, key, data);
   S("gridSize", {
-    name: "Tamanho do hexágono (px)", hint: "Pixels por espaço nas cenas novas (50–200). Mapas grandes encolhem sozinhos para a imagem não passar de 8192 px.",
+    name: "Tamanho do hexágono (px)", hint: "Pixels por espaço nas cenas novas (50 a 200). Mapas grandes encolhem sozinhos para a imagem não passar de 8192 px.",
     scope: "world", config: true, type: Number, default: 100, range: { min: 50, max: 200, step: 10 }
   });
   S("numbers", {
@@ -81,18 +76,17 @@ Hooks.on("getSceneControlButtons", controls => {
   const add = tool => {
     tokens.tools[tool.name] = { order: order++, ...tool };
   };
-  add({ name: "lsrGenerator", title: `${MODULE_TITLE}: gerar sitrep e mapa`, icon: "fa-solid fa-satellite-dish", button: true, visible: game.user.isGM, onChange: guard(() => GeneratorApp.open(), "gerador") });
-  add({ name: "lsrEditor", title: `${MODULE_TITLE}: zonas e terreno`, icon: "fa-solid fa-draw-polygon", button: true, visible: game.user.isGM && isSitrep, onChange: guard(() => EditorApp.open(), "editor") });
-  add({ name: "lsrPanel", title: `${MODULE_TITLE}: painel do sitrep`, icon: "fa-solid fa-flag", button: true, visible: isSitrep, onChange: guard(() => PanelApp.open(), "painel") });
-  add({ name: "lsrInspect", title: `${MODULE_TITLE}: inspecionar terreno`, icon: "fa-solid fa-magnifying-glass-location", toggle: true, active: isInspecting(), visible: isSitrep, onChange: (event, active) => setInspect(active) });
-  add({ name: "lsrMini", title: `${MODULE_TITLE}: mini do mech (Retrograde)`, icon: "fa-solid fa-robot", button: true, visible: true, onChange: guard(() => MiniApp.open(), "mini") });
+  add({ name: "lsrGenerator", title: `${MODULE_TITLE}: gerar sitrep e mapa`, icon: "lsr-ic lsr-ic-satellite-dish", button: true, visible: game.user.isGM, onChange: guard(() => GeneratorApp.open(), "gerador") });
+  add({ name: "lsrEditor", title: `${MODULE_TITLE}: zonas e terreno`, icon: "lsr-ic lsr-ic-vector-polygon", button: true, visible: game.user.isGM && isSitrep, onChange: guard(() => EditorApp.open(), "editor") });
+  add({ name: "lsrPanel", title: `${MODULE_TITLE}: painel do sitrep`, icon: "lsr-ic lsr-ic-flag", button: true, visible: isSitrep, onChange: guard(() => PanelApp.open(), "painel") });
+  add({ name: "lsrInspect", title: `${MODULE_TITLE}: inspecionar terreno`, icon: "lsr-ic lsr-ic-scan-search", toggle: true, active: isInspecting(), visible: isSitrep, onChange: (event, active) => setInspect(active) });
+  add({ name: "lsrMini", title: `${MODULE_TITLE}: mini do mech (Retrograde)`, icon: "lsr-ic lsr-ic-bot", button: true, visible: true, onChange: guard(() => MiniApp.open(), "mini") });
 });
 
 Hooks.on("moveToken", guard(onMoveToken, "elevação"));
 Hooks.on("renderTokenHUD", guard(onRenderTokenHUD, "HUD"));
 Hooks.on("updateCombat", guard(onCombatRound, "rodada"));
 
-/* keep the panel live */
 const refresh = foundry.utils.debounce(() => PanelApp.refresh(), 150);
 for ( const hook of ["createToken", "updateToken", "deleteToken", "createDrawing", "updateDrawing", "deleteDrawing", "updateCombat", "updateCombatant", "deleteCombat", "updateJournalEntry", "updateActor"] ) {
   Hooks.on(hook, () => refresh());
@@ -103,7 +97,6 @@ Hooks.on("updateScene", (scene, changed) => {
 });
 Hooks.on("preUpdateScene", guard(onPreUpdateScene, "cena anterior"));
 
-/* initiative HUD in sync with the combat (Lancer activations) */
 for ( const hook of ["createCombat", "updateCombat", "deleteCombat", "combatStart", "combatRound", "combatTurn", "createCombatant", "updateCombatant", "deleteCombatant", "updateToken"] ) {
   Hooks.on(hook, () => refreshHud());
 }
